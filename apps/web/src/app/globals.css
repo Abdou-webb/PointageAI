@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  /* bleu marine, volontairement peu saturé */
+  --color-brand-50: #f1f5fa;
+  --color-brand-100: #dde7f2;
+  --color-brand-200: #bccfe5;
+  --color-brand-300: #8fb0d3;
+  --color-brand-400: #5f8bbd;
+  --color-brand-500: #3b6ca5;
+  --color-brand-600: #2b5588;
+  --color-brand-700: #24456f;
+  --color-brand-800: #1c3757;
+  --color-brand-900: #142841;
+  --color-brand-950: #0d1b2d;
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Noto Sans Arabic", sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-slate-100/60 text-slate-900 antialiased;
+  }
+  ::selection {
+    @apply bg-brand-100;
+  }
+  /* chiffres alignés dans les grilles d'heures */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* cellule douteuse dans la grille de validation */
+.cell-doubt {
+  @apply bg-amber-100 ring-1 ring-amber-400 ring-inset;
+}
+.cell-active {
+  @apply ring-2 ring-brand-500 ring-inset;
+}

@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+.git
+.env
+.env.*
+apps/ocr-service/.venv
+**/__pycache__
+datasets
+backups
+**/playwright-report
+**/test-results

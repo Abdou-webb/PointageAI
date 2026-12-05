@@ -1,0 +1,118 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { logEvent, prisma } from "@pointage/db";
+import { normHeader, normMatricule, parseCsv } from "@pointage/excel";
+import { employeeCsvRowSchema } from "@pointage/shared";
+import { BusinessError, runAction } from "@/lib/action";
+import { requirePermission } from "@/lib/session";
+
+// libellés acceptés dans l'en-tête du CSV -> champ
+const HEADERS: Record<string, string> = {
+  matricule: "matricule",
+  mat: "matricule",
+  nom: "full_name",
+  "nom complet": "full_name",
+  "nom et prenom": "full_name",
+  cin: "cin",
+  cnss: "cnss",
+  "n cnss": "cnss",
+  site: "site",
+  chantier: "site",
+  contrat: "contract_type",
+  "type de contrat": "contract_type",
+  salaire: "monthly_salary",
+  "salaire mensuel": "monthly_salary",
+};
+
+export interface ImportReport {
+  created: number;
+  updated: number;
+  errors: { line: number; message: string }[];
+}
+
+/** Import initial du référentiel (upsert par matricule). */
+export async function importEmployees(formData: FormData) {
+  return runAction<ImportReport>("importEmployees", async () => {
+    const user = await requirePermission("employee:manage");
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new BusinessError("Fichier CSV manquant");
+    if (file.size > 2 * 1024 * 1024) throw new BusinessError("Fichier trop volumineux (2 Mo max)");
+
+    const rows = parseCsv(new TextDecoder("utf-8").decode(await file.arrayBuffer()).replace(/^\uFEFF/, ""));
+    const [head, ...data] = rows;
+    if (!head) throw new BusinessError("Fichier vide");
+    const cols = head.map((h) => HEADERS[normHeader(h)] ?? null);
+    if (!cols.includes("matricule") || !cols.includes("full_name") || !cols.includes("site")) {
+      throw new BusinessError(
+        "Colonnes attendues : matricule, nom, site (cin, cnss, contrat, salaire facultatifs)",
+      );
+    }
+
+    const sites = await prisma.site.findMany();
+    const siteByName = new Map(sites.map((s) => [normHeader(s.name), s.id]));
+    const report: ImportReport = { created: 0, updated: 0, errors: [] };
+
+    for (const [i, row] of data.entries()) {
+      const obj = Object.fromEntries(cols.flatMap((c, j) => (c ? [[c, row[j] ?? ""]] : [])));
+      if (Object.values(obj).every((v) => !v)) continue;
+      const parsed = employeeCsvRowSchema.safeParse({
+        ...obj,
+        monthly_salary: obj.monthly_salary ? obj.monthly_salary.replace(",", ".") : undefined,
+      });
+      if (!parsed.success) {
+        report.errors.push({
+          line: i + 2,
+          message: parsed.error.issues.map((x) => `${x.path.join(".")} : ${x.message}`).join(", "),
+        });
+        continue;
+      }
+      const r = parsed.data;
+      const siteId = siteByName.get(normHeader(r.site));
+      if (!siteId) {
+        report.errors.push({ line: i + 2, message: `site inconnu « ${r.site} »` });
+        continue;
+      }
+      const matricule = normMatricule(r.matricule);
+      const salary = r.monthly_salary;
+      const values = {
+        fullName: r.full_name.toUpperCase(),
+        cin: r.cin || null,
+        cnss: r.cnss || null,
+        siteId,
+        contractType: r.contract_type || null,
+        ...(salary != null
+          ? { monthlySalary: salary, hourlyRate: Math.round((salary / 191) * 100) / 100 }
+          : {}),
+      };
+      const existing = await prisma.employee.findUnique({ where: { matricule }, select: { id: true } });
+      await prisma.employee.upsert({
+        where: { matricule },
+        update: values,
+        create: { matricule, ...values },
+      });
+      if (existing) report.updated++;
+      else report.created++;
+    }
+
+    await logEvent(
+      prisma,
+      user.id,
+      "employee",
+      "*",
+      "csv_import",
+      `${report.created} créés, ${report.updated} mis à jour, ${report.errors.length} erreurs`,
+    );
+    revalidatePath("/employees");
+    return report;
+  });
+}
+
+export async function setEmployeeActive(id: string, active: boolean) {
+  return runAction("setEmployeeActive", async () => {
+    const user = await requirePermission("employee:manage");
+    await prisma.employee.update({ where: { id }, data: { active } });
+    await logEvent(prisma, user.id, "employee", id, "active", active);
+    revalidatePath("/employees");
+  });
+}

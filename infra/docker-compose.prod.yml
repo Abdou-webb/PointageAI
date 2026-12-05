@@ -1,0 +1,112 @@
+# Production : un seul VPS (2 vCPU / 4 Go) ou serveur chez le client.
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.prod up -d
+# Seul nginx est exposé. La base et le service OCR restent sur le réseau interne.
+# File de travaux dans PostgreSQL (pg-boss), fichiers sur disque : pas de Redis ni de S3.
+name: pointage-prod
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://pointage:${POSTGRES_PASSWORD}@postgres:5432/pointage?schema=public
+  STORAGE_DIR: /data/files
+  AUTH_SECRET: ${AUTH_SECRET}
+  AUTH_URL: https://${PUBLIC_HOST}
+  AUTH_TRUST_HOST: "true"
+  OCR_SERVICE_URL: http://ocr:8000
+  OCR_REVIEW_THRESHOLD: ${OCR_REVIEW_THRESHOLD:-0.85}
+  SCAN_RETENTION_DAYS: ${SCAN_RETENTION_DAYS:-730}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  LOG_LEVEL: info
+  # assistant IA : désactivé tant que la clé est vide
+  QWEN_API_KEY: ${QWEN_API_KEY:-}
+  QWEN_BASE_URL: ${QWEN_BASE_URL:-https://api.groq.com/openai/v1}
+  QWEN_MODEL: ${QWEN_MODEL:-qwen/qwen3.8-27b}
+
+# fichiers déposés : dossier de l'hôte, sauvegardé par rsync (scripts/backup.sh)
+x-files: &files ${FILES_DIR:-/srv/pointage/files}:/data/files
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pointage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: pointage
+    command: >
+      postgres -c shared_buffers=128MB -c max_connections=40
+      -c wal_level=replica -c archive_mode=on
+      -c archive_command='test ! -f /wal-archive/%f && cp %p /wal-archive/%f'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ${BACKUP_DIR:-/srv/pointage/backups}/wal:/wal-archive
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pointage"]
+      interval: 10s
+      retries: 10
+    networks: [internal]
+
+  ocr:
+    image: ${REGISTRY:-pointage}/ocr:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      OCR_ENGINE: indra
+      OCR_THREADS: "2"
+    mem_limit: 1500m
+    networks: [internal]
+
+  migrate:
+    image: ${REGISTRY:-pointage}/web:${TAG:-latest}
+    environment: *app-env
+    command: ["pnpm", "--filter", "@pointage/db", "exec", "prisma", "migrate", "deploy"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [internal]
+
+  web:
+    image: ${REGISTRY:-pointage}/web:${TAG:-latest}
+    restart: unless-stopped
+    environment: *app-env
+    volumes:
+      - *files
+    mem_limit: 768m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+
+  workers:
+    image: ${REGISTRY:-pointage}/workers:${TAG:-latest}
+    restart: unless-stopped
+    environment: *app-env
+    volumes:
+      - *files
+    mem_limit: 512m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/pointage.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST}
+    depends_on: [web]
+    networks: [internal]
+
+volumes:
+  pgdata:
+  certbot-www:
+
+networks:
+  internal:

@@ -1,0 +1,33 @@
+node_modules/
+.next/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# jeu de test : jamais de vraies fiches dans git
+datasets/raw/
+datasets/**/*.pdf
+datasets/**/*.jpg
+datasets/**/*.png
+!datasets/samples/**
+
+playwright-report/
+test-results/
+backups/
+
+# identifiants du stockage S3 de prod
+infra/seaweedfs/s3.prod.json
+infra/.env.prod
+
+# fichiers déposés en local
+data/
