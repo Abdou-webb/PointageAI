@@ -1,11 +1,12 @@
 import type { LegalAlert } from "@pointage/db";
 import { frDate } from "./utils";
 
-const h = (n: number) => `${String(n).replace(".", ",")} h`;
+const n = (v: number) => String(v).replace(".", ",");
 
-export function alertText(a: LegalAlert) {
-  const over = `${h(a.hours)} (plafond ${h(a.limit)})`;
-  if (a.kind === "daily_hours") return `${over} le ${frDate(a.when)}`;
-  if (a.kind === "weekly_hours") return `${over} la semaine du ${frDate(a.when)}`;
-  return `${over} d'heures supplémentaires en ${a.when}`;
+/** `t` : traductions de l'espace « alerts » */
+export function alertText(t: (key: string, values: Record<string, string>) => string, a: LegalAlert) {
+  return t(a.kind, {
+    over: t("over", { h: n(a.hours), limit: n(a.limit) }),
+    when: a.kind === "annual_overtime" ? a.when : frDate(a.when),
+  });
 }

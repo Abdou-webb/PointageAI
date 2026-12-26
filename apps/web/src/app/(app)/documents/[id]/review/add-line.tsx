@@ -2,6 +2,7 @@
 
 import { Copy, Plus, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import type { NewLine } from "@pointage/shared";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form";
@@ -43,6 +44,9 @@ export function AddLine({
   rows: EntryRow[];
   onAdded: (state: DocumentState, message: string) => void;
 }) {
+  const t = useTranslations("review");
+  const tc = useTranslations("common");
+  const locale = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const [employeeId, setEmployeeId] = useState("");
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -69,8 +73,7 @@ export function AddLine({
 
   const save = () => {
     // une heure illisible n'est pas retenue : sans ce contrôle, le jour disparaîtrait sans prévenir
-    if (dialog.current?.querySelector('[aria-invalid="true"]'))
-      return setError("Une heure est illisible : corrigez le champ en rouge.");
+    if (dialog.current?.querySelector('[aria-invalid="true"]')) return setError(t("badTime"));
     start(async () => {
       setError(null);
       const line: NewLine = {
@@ -84,7 +87,7 @@ export function AddLine({
       const res = await addEntries(documentId, line);
       if (!res.ok) return setError(res.error);
       const who = employees.find((e) => e.id === employeeId);
-      onAdded(res.data, `${ready.length} jour(s) ajouté(s) pour ${who?.matricule}, à valider.`);
+      onAdded(res.data, t("added", { n: ready.length, who: who?.matricule ?? "" }));
       setDrafts({});
       setEmployeeId("");
       dialog.current?.close();
@@ -96,7 +99,7 @@ export function AddLine({
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => dialog.current?.showModal()}>
-        <Plus /> Ajouter une ligne
+        <Plus /> {t("addLine")}
       </Button>
       <dialog
         ref={dialog}
@@ -107,17 +110,14 @@ export function AddLine({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 id="add-line-title" className="font-semibold text-slate-900">
-                Ajouter une ligne
+                {t("addLine")}
               </h2>
-              <p className="text-sm text-slate-500">
-                Pour un employé présent sur la feuille mais oublié par la lecture. Laissez vides les jours
-                sans pointage.
-              </p>
+              <p className="text-sm text-slate-500">{t("addHelp")}</p>
             </div>
             <Button
               size="icon"
               variant="ghost"
-              aria-label="Fermer"
+              aria-label={tc("close")}
               className="-me-2 -mt-2 shrink-0"
               onClick={() => dialog.current?.close()}
             >
@@ -126,9 +126,9 @@ export function AddLine({
           </div>
 
           <div>
-            <Label htmlFor="add-line-employee">Employé</Label>
+            <Label htmlFor="add-line-employee">{tc("employee")}</Label>
             <Select id="add-line-employee" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-              <option value="">Choisir…</option>
+              <option value="">{tc("choose")}</option>
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.matricule} · {e.fullName}
@@ -141,7 +141,7 @@ export function AddLine({
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-start text-xs text-slate-500">
-                  {["Jour", "Entrée", "Sortie", "Pause (min)", "Absence"].map((h) => (
+                  {[tc("day"), t("in"), t("out"), t("breakMin"), t("absence")].map((h) => (
                     <th key={h} className="px-1 py-1 text-start font-medium">
                       {h}
                     </th>
@@ -151,11 +151,11 @@ export function AddLine({
               <tbody>
                 {days.map((day) => {
                   const d = draft(day.date);
-                  const label = frDate(day.date, { weekday: "short", year: undefined });
+                  const label = frDate(day.date, { weekday: "short", year: undefined }, locale);
                   const off = day.closed
-                    ? `${day.closed}, close`
+                    ? t("closedTag", { label: day.closed })
                     : taken.has(day.date)
-                      ? "déjà sur la fiche"
+                      ? t("alreadyThere")
                       : null;
                   return (
                     <tr key={day.date} className={cn(isSunday(day.date) && "bg-slate-50")}>
@@ -171,7 +171,7 @@ export function AddLine({
                           {(["timeIn", "timeOut"] as const).map((f) => (
                             <td key={f} className="px-1 py-1">
                               <TimeInput
-                                aria-label={`${f === "timeIn" ? "Entrée" : "Sortie"} ${label}`}
+                                aria-label={`${f === "timeIn" ? t("in") : t("out")} ${label}`}
                                 className={cn(cell, "w-20")}
                                 value={d[f]}
                                 onCommit={(v) => set(day.date, { [f]: v })}
@@ -180,7 +180,7 @@ export function AddLine({
                                 d.timeIn != null &&
                                 d.timeOut != null &&
                                 d.timeOut < d.timeIn && (
-                                  <span className="ms-1 text-xs text-slate-500">nuit</span>
+                                  <span className="ms-1 text-xs text-slate-500">{t("nightMark")}</span>
                                 )}
                             </td>
                           ))}
@@ -190,7 +190,7 @@ export function AddLine({
                               min={0}
                               max={480}
                               step={5}
-                              aria-label={`Pause ${label}`}
+                              aria-label={t("breakFor", { day: label })}
                               className="w-20 px-2 tabular"
                               value={d.breakMinutes || ""}
                               onChange={(e) =>
@@ -205,7 +205,7 @@ export function AddLine({
                           </td>
                           <td className="px-1 py-1">
                             <select
-                              aria-label={`Absence ${label}`}
+                              aria-label={t("absenceFor", { day: label })}
                               className={cn(cell, "w-20")}
                               value={d.absenceCode ?? ""}
                               onChange={(e) => set(day.date, { absenceCode: e.target.value || null })}
@@ -235,11 +235,11 @@ export function AddLine({
 
           <div className="flex flex-wrap justify-between gap-2">
             <Button variant="ghost" disabled={!ready.length} onClick={copyFirst}>
-              <Copy /> Recopier le premier jour rempli
+              <Copy /> {t("copyFirst")}
             </Button>
             {/* jamais grisé : le dernier champ n'est pris en compte qu'en le quittant, donc au clic */}
             <Button disabled={pending} onClick={save}>
-              Ajouter {ready.length > 0 && `${ready.length} jour(s)`}
+              {t("addDays", { n: ready.length })}
             </Button>
           </div>
         </div>

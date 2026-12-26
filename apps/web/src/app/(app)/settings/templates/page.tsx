@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { prisma } from "@pointage/db";
 import { scanLayoutSchema } from "@pointage/shared";
 import { buttonVariants } from "@/components/ui/button";
@@ -10,6 +11,8 @@ import { frDateTime } from "@/lib/utils";
 export const metadata = { title: "Modèles de fiches" };
 
 export default async function TemplatesPage() {
+  const t = await getTranslations("templates");
+  const tc = await getTranslations("common");
   await currentUser();
   const [templates, sites] = await Promise.all([
     prisma.sheetTemplate.findMany({
@@ -21,64 +24,70 @@ export default async function TemplatesPage() {
 
   return (
     <>
-      <PageHeader title="Modèles de fiches">
+      <PageHeader title={t("title")}>
         <Link href="/settings/templates/new" className={buttonVariants({ size: "sm" })}>
-          Nouveau modèle papier
+          {t("newPaper")}
         </Link>
       </PageHeader>
       <Card>
         <Table>
           <thead>
             <tr>
-              <Th>Nom</Th>
-              <Th>Type</Th>
-              <Th>Détail</Th>
-              <Th>Documents</Th>
-              <Th>Modifié</Th>
-              <Th>Actions</Th>
+              <Th>{tc("name")}</Th>
+              <Th>{tc("type")}</Th>
+              <Th>{t("detail")}</Th>
+              <Th>{t("documents")}</Th>
+              <Th>{t("modified")}</Th>
+              <Th>{tc("actions")}</Th>
             </tr>
           </thead>
           <tbody>
-            {templates.length === 0 && <EmptyRow cols={6}>Aucun modèle.</EmptyRow>}
-            {templates.map((t) => {
-              const layout = t.kind === "SCAN" ? scanLayoutSchema.safeParse(t.layout) : null;
+            {templates.length === 0 && <EmptyRow cols={6}>{t("empty")}</EmptyRow>}
+            {templates.map((tpl) => {
+              const layout = tpl.kind === "SCAN" ? scanLayoutSchema.safeParse(tpl.layout) : null;
               return (
-                <tr key={t.id}>
-                  <Td className="font-medium">{t.name}</Td>
-                  <Td>{t.kind === "SCAN" ? "Fiche papier" : "Format Excel"}</Td>
+                <tr key={tpl.id}>
+                  <Td className="font-medium">{tpl.name}</Td>
+                  <Td>{tpl.kind === "SCAN" ? t("paper") : t("excel")}</Td>
                   <Td className="text-xs text-slate-500">
                     {layout?.success
-                      ? `${layout.data.rowCount} lignes, ${layout.data.columns.length} colonnes${layout.data.nightShift ? ", poste de nuit" : ""}`
-                      : t.fingerprint
-                        ? `empreinte ${t.fingerprint.slice(0, 8)}`
+                      ? t(layout.data.nightShift ? "sizeNight" : "size", {
+                          rows: layout.data.rowCount,
+                          cols: layout.data.columns.length,
+                        })
+                      : tpl.fingerprint
+                        ? t("fingerprint", { id: tpl.fingerprint.slice(0, 8) })
                         : ""}
                   </Td>
-                  <Td className="tabular">{t._count.documents}</Td>
-                  <Td className="text-xs">{frDateTime(t.updatedAt)}</Td>
+                  <Td className="tabular">{tpl._count.documents}</Td>
+                  <Td className="text-xs">{frDateTime(tpl.updatedAt)}</Td>
                   <Td>
-                    {t.kind === "SCAN" && (
+                    {tpl.kind === "SCAN" && (
                       <div className="flex flex-wrap gap-3 text-sm">
-                        <Link className="text-brand-600 hover:underline" href={`/settings/templates/${t.id}`}>
-                          Modifier
+                        <Link
+                          className="text-brand-600 hover:underline"
+                          href={`/settings/templates/${tpl.id}`}
+                        >
+                          {tc("edit")}
                         </Link>
                         <details className="relative">
-                          <summary className="cursor-pointer text-brand-600">Imprimer</summary>
+                          <summary className="cursor-pointer text-brand-600">{t("print")}</summary>
                           <div className="absolute z-10 mt-1 w-56 rounded-md border border-slate-200 bg-white p-2 shadow-lg">
                             <Link
                               className="block rounded px-2 py-1 hover:bg-slate-100"
-                              href={`/print/templates/${t.id}`}
+                              href={`/print/templates/${tpl.id}`}
                               target="_blank"
                             >
-                              Fiche vierge
+                              {t("blank")}
                             </Link>
                             {sites.map((s) => (
                               <Link
                                 key={s.id}
                                 className="block rounded px-2 py-1 hover:bg-slate-100"
-                                href={`/print/templates/${t.id}?site=${s.id}`}
+                                href={`/print/templates/${tpl.id}?site=${s.id}`}
                                 target="_blank"
                               >
-                                Pré-remplie — {s.name}
+                                {t("prefilled", { site: s.name })}
                               </Link>
                             ))}
                           </div>
@@ -92,11 +101,7 @@ export default async function TemplatesPage() {
           </tbody>
         </Table>
       </Card>
-      <p className="mt-3 text-xs text-slate-500">
-        Les formats Excel sont créés depuis l&apos;écran d&apos;import, à la première association de colonnes.
-        La fiche imprimée depuis l&apos;application respecte exactement la géométrie du modèle : c&apos;est ce
-        qui donne la meilleure lecture.
-      </p>
+      <p className="mt-3 text-xs text-slate-500">{t("help")}</p>
     </>
   );
 }

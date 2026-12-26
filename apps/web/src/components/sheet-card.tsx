@@ -30,23 +30,28 @@ export function SheetStateBadge({ state }: { state: SheetState }) {
   );
 }
 
-const COVERAGE: Record<CoverageState, { label: string; badge: string }> = {
-  off: { label: "—", badge: "" },
-  upcoming: { label: "En cours", badge: "bg-slate-100 text-slate-600" },
-  missing: { label: "Manquante", badge: "bg-red-100 text-red-800" },
-  partial: { label: "Incomplète", badge: "bg-orange-100 text-orange-800" },
-  redo: { label: "À reprendre", badge: "bg-red-100 text-red-800" },
-  reading: { label: "En traitement", badge: "bg-sky-100 text-sky-800" },
-  review: { label: "À valider", badge: "bg-amber-100 text-amber-800" },
-  validated: { label: "Validée", badge: "bg-emerald-100 text-emerald-800" },
+const COVERAGE: Record<CoverageState, string> = {
+  off: "",
+  upcoming: "bg-slate-100 text-slate-600",
+  missing: "bg-red-100 text-red-800",
+  partial: "bg-orange-100 text-orange-800",
+  redo: "bg-red-100 text-red-800",
+  reading: "bg-sky-100 text-sky-800",
+  review: "bg-amber-100 text-amber-800",
+  validated: "bg-emerald-100 text-emerald-800",
 };
 
 /** Avancement d'un site pour une semaine, vu de la RH. */
 export function CoverageBadge({ state }: { state: CoverageState }) {
-  const { label, badge } = COVERAGE[state];
+  const t = useTranslations("coverage");
   return (
-    <span className={cn("inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", badge)}>
-      {label}
+    <span
+      className={cn(
+        "inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
+        COVERAGE[state],
+      )}
+    >
+      {t(state)}
     </span>
   );
 }

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { prisma } from "@pointage/db";
-import { ROLE_LABELS } from "@pointage/shared";
 import { PageHeader } from "@/components/ui/card";
 import { currentUser } from "@/lib/session";
 import { frDateTime } from "@/lib/utils";
@@ -10,6 +10,9 @@ import { AccountTools, UserForm } from "../user-form";
 export const metadata = { title: "Compte" };
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
+  const tc = await getTranslations("common");
+  const t = await getTranslations("users");
+  const tr = await getTranslations("roles");
   const me = await currentUser();
   const { id } = await params;
   const [user, sites, passkeys] = await Promise.all([
@@ -24,7 +27,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
     <>
       <PageHeader
         title={user.name ?? user.email}
-        description={`${ROLE_LABELS[user.role]} · dernière connexion : ${user.lastLoginAt ? frDateTime(user.lastLoginAt) : "jamais"}`}
+        description={`${tr(user.role)} · ${t("lastLoginAt", { when: user.lastLoginAt ? frDateTime(user.lastLoginAt) : tc("never") })}`}
       >
         <AccountState active={user.active} lockedUntil={user.lockedUntil} />
       </PageHeader>

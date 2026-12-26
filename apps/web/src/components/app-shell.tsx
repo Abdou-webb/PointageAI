@@ -17,26 +17,48 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { can, ROLE_LABELS, type Permission, type Role } from "@pointage/shared";
+import { can, type Permission, type Role } from "@pointage/shared";
 import { signOut } from "@/auth";
 import { switchLocale } from "@/app/actions";
 import { Logo } from "./logo";
 import { MobileNav, type NavItem } from "./mobile-nav";
 import { NavLink } from "./nav-link";
 
-const NAV: { href: string; key: string; icon: React.ComponentType; perm?: Permission }[] = [
-  { href: "/dashboard", key: "dashboard", icon: LayoutDashboard },
-  { href: "/upload", key: "upload", icon: Upload, perm: "document:upload" },
-  { href: "/documents", key: "documents", icon: FileStack, perm: "document:read" },
-  { href: "/tracking", key: "coverage", icon: CalendarSearch, perm: "timesheet:read" },
-  { href: "/timesheets", key: "timesheets", icon: Table2, perm: "timesheet:read" },
-  { href: "/assistant", key: "assistant", icon: Sparkles, perm: "assistant:use" },
-  { href: "/periods", key: "periods", icon: CalendarCheck, perm: "timesheet:read" },
-  { href: "/employees", key: "employees", icon: Users, perm: "employee:manage" },
-  { href: "/settings/templates", key: "templates", icon: ClipboardList, perm: "template:manage" },
-  { href: "/settings/rules", key: "rules", icon: Settings2, perm: "rules:manage" },
-  { href: "/settings/users", key: "users", icon: UserCog, perm: "user:manage" },
-  { href: "/audit", key: "audit", icon: ScrollText, perm: "audit:read" },
+interface Entry {
+  href: string;
+  key: string;
+  icon: React.ComponentType;
+  perm?: Permission;
+}
+
+const NAV: { group: string; items: Entry[] }[] = [
+  {
+    group: "groupDaily",
+    items: [
+      { href: "/dashboard", key: "dashboard", icon: LayoutDashboard },
+      { href: "/upload", key: "upload", icon: Upload, perm: "document:upload" },
+      { href: "/documents", key: "documents", icon: FileStack, perm: "document:read" },
+      { href: "/tracking", key: "coverage", icon: CalendarSearch, perm: "timesheet:read" },
+      { href: "/timesheets", key: "timesheets", icon: Table2, perm: "timesheet:read" },
+      { href: "/assistant", key: "assistant", icon: Sparkles, perm: "assistant:use" },
+    ],
+  },
+  {
+    group: "groupPayroll",
+    items: [
+      { href: "/periods", key: "periods", icon: CalendarCheck, perm: "timesheet:read" },
+      { href: "/employees", key: "employees", icon: Users, perm: "employee:manage" },
+    ],
+  },
+  {
+    group: "groupAdmin",
+    items: [
+      { href: "/settings/templates", key: "templates", icon: ClipboardList, perm: "template:manage" },
+      { href: "/settings/rules", key: "rules", icon: Settings2, perm: "rules:manage" },
+      { href: "/settings/users", key: "users", icon: UserCog, perm: "user:manage" },
+      { href: "/audit", key: "audit", icon: ScrollText, perm: "audit:read" },
+    ],
+  },
 ];
 
 // barre du bas sur téléphone, dans cet ordre ; le reste passe dans le menu
@@ -97,17 +119,31 @@ export async function AppShell({
   children: React.ReactNode;
 }) {
   const t = await getTranslations("nav");
-  const items = NAV.filter((n) => !n.perm || can(user.role, n.perm));
+  const role = (await getTranslations("roles"))(user.role);
   const display = user.name ?? user.email ?? "";
   const label = (key: string) =>
     t((key === "documents" && user.role === "POINTEUR" ? "mySheets" : key) as never);
-  const nav = items.map(({ href, key, icon: Icon }): NavItem & { key: string } => ({
-    key,
-    href,
-    label: label(key),
-    icon: <Icon />,
-  }));
-  const main = nav.filter((n) => MOBILE_MAIN.includes(n.key));
+  const groups = NAV.map(({ group, items }) => ({
+    title: t(group),
+    items: items
+      .filter((n) => !n.perm || can(user.role, n.perm))
+      .map(({ href, key, icon: Icon }): NavItem & { key: string } => ({
+        key,
+        href,
+        label: label(key),
+        icon: <Icon />,
+      })),
+  })).filter((g) => g.items.length > 0);
+  // un seul groupe (pointeur) : pas de titre
+  const titled = groups.length > 1;
+  const main = groups
+    .flatMap((g) => g.items)
+    .filter((n) => MOBILE_MAIN.includes(n.key))
+    // « Tableau de bord » ne tient pas dans la barre du bas
+    .map((n) => (n.key === "dashboard" ? { ...n, label: t("home") } : n));
+  const more = groups
+    .map((g) => ({ ...g, items: g.items.filter((n) => !MOBILE_MAIN.includes(n.key)) }))
+    .filter((g) => g.items.length > 0);
   const actions = <SessionActions account={t("account")} language={t("language")} logout={t("logout")} />;
 
   return (
@@ -124,12 +160,17 @@ export async function AppShell({
           </Link>
         </div>
 
-        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
-          {nav.map((n) => (
-            <NavLink key={n.href} href={n.href}>
-              {n.icon}
-              <span>{n.label}</span>
-            </NavLink>
+        <nav className="flex flex-1 flex-col gap-3 overflow-y-auto px-3">
+          {groups.map((g) => (
+            <div key={g.title} className="flex flex-col gap-0.5">
+              {titled && <p className="px-3 text-xs text-brand-300">{g.title}</p>}
+              {g.items.map((n) => (
+                <NavLink key={n.href} href={n.href}>
+                  {n.icon}
+                  <span>{n.label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
 
@@ -140,7 +181,7 @@ export async function AppShell({
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-white">{display}</p>
-              <p className="truncate text-xs text-brand-300">{ROLE_LABELS[user.role]}</p>
+              <p className="truncate text-xs text-brand-300">{role}</p>
             </div>
           </div>
           {actions}
@@ -151,9 +192,10 @@ export async function AppShell({
       </main>
       <MobileNav
         main={main}
-        more={nav.filter((n) => !main.includes(n))}
+        more={more}
+        titled={titled}
         labels={{ menu: t("menu"), close: t("close"), navigation: t("navigation") }}
-        user={{ name: display, role: ROLE_LABELS[user.role] }}
+        user={{ name: display, role: role }}
       >
         {actions}
       </MobileNav>

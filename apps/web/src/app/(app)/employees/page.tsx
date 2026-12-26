@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { prisma, type Prisma } from "@pointage/db";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -15,6 +16,8 @@ export default async function EmployeesPage({
 }: {
   searchParams: Promise<{ q?: string; site?: string; inactive?: string }>;
 }) {
+  const t = await getTranslations("employees");
+  const tc = await getTranslations("common");
   await currentUser();
   const sp = await searchParams;
   const where: Prisma.EmployeeWhereInput = {
@@ -43,18 +46,18 @@ export default async function EmployeesPage({
 
   return (
     <>
-      <PageHeader title="Référentiel employés">
-        <span className="text-sm text-slate-500">{total} employé(s)</span>
+      <PageHeader title={t("title")}>
+        <span className="text-sm text-slate-500">{t("count", { n: total })}</span>
         <Link href="/employees/new" className={buttonVariants({ size: "sm" })}>
-          <Plus /> Nouvel employé
+          <Plus /> {t("new")}
         </Link>
       </PageHeader>
 
       <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_auto]">
         <form className="flex flex-wrap gap-2">
-          <Input name="q" placeholder="Matricule, nom, CIN…" defaultValue={sp.q} className="w-60" />
+          <Input name="q" placeholder={t("search")} defaultValue={sp.q} className="w-60" />
           <Select name="site" defaultValue={sp.site ?? ""} className="w-48">
-            <option value="">Tous les sites</option>
+            <option value="">{tc("allSites")}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -62,11 +65,11 @@ export default async function EmployeesPage({
             ))}
           </Select>
           <label className="flex items-center gap-1 text-sm text-slate-600">
-            <input type="checkbox" name="inactive" value="1" defaultChecked={!!sp.inactive} /> inclure les
-            inactifs
+            <input type="checkbox" name="inactive" value="1" defaultChecked={!!sp.inactive} />{" "}
+            {t("withInactive")}
           </label>
           <Button type="submit" variant="outline">
-            Filtrer
+            {tc("filter")}
           </Button>
         </form>
         <ImportForm />
@@ -76,22 +79,18 @@ export default async function EmployeesPage({
         <Table>
           <thead>
             <tr>
-              <Th>Matricule</Th>
-              <Th>Nom</Th>
-              <Th>CIN</Th>
-              <Th>CNSS</Th>
-              <Th>Site</Th>
-              <Th>Contrat</Th>
-              <Th>Taux horaire</Th>
-              <Th>Actif</Th>
+              <Th>{tc("matricule")}</Th>
+              <Th>{tc("name")}</Th>
+              <Th>{t("cin")}</Th>
+              <Th>{t("cnss")}</Th>
+              <Th>{tc("site")}</Th>
+              <Th>{t("contract")}</Th>
+              <Th>{t("rate")}</Th>
+              <Th>{tc("active")}</Th>
             </tr>
           </thead>
           <tbody>
-            {employees.length === 0 && (
-              <EmptyRow cols={8}>
-                Aucun employé. Ajoutez-en un, ou importez le référentiel au format CSV.
-              </EmptyRow>
-            )}
+            {employees.length === 0 && <EmptyRow cols={8}>{t("empty")}</EmptyRow>}
             {employees.map((e) => (
               <tr key={e.id} className={e.active ? "" : "opacity-50"}>
                 <Td className="font-mono text-xs">{e.matricule}</Td>

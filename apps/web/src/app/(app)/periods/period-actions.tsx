@@ -2,7 +2,9 @@
 
 import { ClipboardCheck, Download, Lock, Plus, Unlock } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
+import { useAsk } from "@/components/ask";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { createNextPeriod, exportPeriod, lockPeriod, reopenPeriod } from "./actions";
 
@@ -13,6 +15,8 @@ export function PeriodActions(props: {
   canReopen: boolean;
   canExport: boolean;
 }) {
+  const t = useTranslations("periods");
+  const ask = useAsk();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -23,7 +27,7 @@ export function PeriodActions(props: {
     start(async () => {
       setError(null);
       const res = await fn();
-      if (!res.ok) setError(res.error ?? "Erreur");
+      if (!res.ok) setError(res.error ?? null);
       else after?.(res.data);
     });
 
@@ -34,7 +38,7 @@ export function PeriodActions(props: {
           href={`/periods/${props.periodId}`}
           className={buttonVariants({ size: "sm", variant: "outline" })}
         >
-          <ClipboardCheck /> Préparer la clôture
+          <ClipboardCheck /> {t("prepare")}
         </Link>
       )}
       {props.status !== "OPEN" && props.canExport && (
@@ -62,12 +66,17 @@ export function PeriodActions(props: {
           size="sm"
           variant="ghost"
           disabled={pending}
-          onClick={() => {
-            const reason = window.prompt("Motif de la réouverture (obligatoire, tracé) :");
+          onClick={async () => {
+            const reason = await ask({
+              title: t("reopenTitle"),
+              text: t("reopenText"),
+              action: t("reopen"),
+              reason: { label: t("reopenReason"), min: 5 },
+            });
             if (reason) run(() => reopenPeriod(props.periodId, reason));
           }}
         >
-          <Unlock /> Rouvrir
+          <Unlock /> {t("reopen")}
         </Button>
       )}
       {error && <span className="w-full text-xs text-red-600">{error}</span>}
@@ -85,6 +94,7 @@ export function LockPeriod({
   blocked: boolean;
   gaps: number;
 }) {
+  const t = useTranslations("periods");
   const [pending, start] = useTransition();
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +109,7 @@ export function LockPeriod({
             checked={accepted}
             onChange={(e) => setAccepted(e.target.checked)}
           />
-          J&apos;ai vérifié les {gaps} semaine(s) incomplète(s) : il n&apos;y a rien d&apos;autre à payer.
+          {t("accept", { n: gaps })}
         </label>
       )}
       <Button
@@ -112,7 +122,7 @@ export function LockPeriod({
           })
         }
       >
-        <Lock /> Verrouiller la période
+        <Lock /> {t("lock")}
       </Button>
       {error && <p className="text-sm text-red-600">{error}</p>}
     </div>
@@ -120,10 +130,11 @@ export function LockPeriod({
 }
 
 export function NewPeriodButton() {
+  const t = useTranslations("periods");
   const [pending, start] = useTransition();
   return (
     <Button size="sm" disabled={pending} onClick={() => start(async () => void (await createNextPeriod()))}>
-      <Plus /> Ouvrir la période suivante
+      <Plus /> {t("openNext")}
     </Button>
   );
 }

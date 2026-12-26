@@ -1,8 +1,9 @@
 import { AlertTriangle, CheckCircle2, CircleX, Info, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { prisma } from "@pointage/db";
-import { can, type HoursVariance } from "@pointage/shared";
+import { can } from "@pointage/shared";
 import { CoverageBadge, WeekRange } from "@/components/sheet-card";
 import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -15,13 +16,6 @@ import { cn, frDate, frDateTime, hours } from "@/lib/utils";
 import { LockPeriod, PeriodActions } from "../period-actions";
 
 export const metadata = { title: "Clôture" };
-
-const KIND: Record<HoursVariance["kind"], string> = {
-  gone: "plus aucune heure",
-  new: "nouveau",
-  less: "en baisse",
-  more: "en hausse",
-};
 
 const TONE: Record<"ok" | "warn" | "block" | "info", { icon: LucideIcon; color: string }> = {
   ok: { icon: CheckCircle2, color: "text-emerald-600" },
@@ -58,6 +52,13 @@ function Step({
 const link = "text-brand-600 hover:underline";
 
 export default async function ClosingPage({ params }: { params: Promise<{ id: string }> }) {
+  const [t, tc, ta, tt, tp] = await Promise.all([
+    getTranslations("closing"),
+    getTranslations("common"),
+    getTranslations("alerts"),
+    getTranslations("tracking"),
+    getTranslations("periods"),
+  ]);
   const user = await currentUser();
   const { id } = await params;
   const period = await prisma.payPeriod.findUnique({
@@ -72,34 +73,28 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHeader
-        title={`Clôture · ${period.label}`}
-        description={`Du ${frDate(period.startDate)} au ${frDate(period.endDate)}`}
+        title={t("title", { label: period.label })}
+        description={t("range", { from: frDate(period.startDate), to: frDate(period.endDate) })}
       >
         <StatusBadge status={period.status} />
         <Link href="/periods" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Toutes les périodes
+          {tc("allPeriods")}
         </Link>
       </PageHeader>
 
       <ol className="space-y-3">
-        <Step
-          title="1. Lignes et fiches en attente"
-          tone={open ? (blocked ? "block" : "ok") : r.lines ? "warn" : "ok"}
-        >
-          {!blocked && <p>Aucune ligne ni fiche en attente.</p>}
+        <Step title={t("step1")} tone={open ? (blocked ? "block" : "ok") : r.lines ? "warn" : "ok"}>
+          {!blocked && <p>{t("nothingPending")}</p>}
           {r.lines > 0 && (
             <>
-              <p>
-                {r.lines} ligne(s) à valider ou à rejeter
-                {open ? " avant de verrouiller." : ", arrivées après la clôture : elles ne sont pas payées."}
-              </p>
+              <p>{t(open ? "pendingOpen" : "pendingLate", { n: r.lines })}</p>
               <ul className="space-y-1">
                 {r.pending.map((d) => (
                   <li key={d.id}>
                     <Link className={link} href={`/documents/${d.id}/review`}>
                       {d.filename}
                     </Link>{" "}
-                    · {d.site.name} · {d._count.entries} ligne(s)
+                    · {d.site.name} · {tc("lineCount", { n: d._count.entries })}
                   </li>
                 ))}
               </ul>
@@ -107,7 +102,7 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
           )}
           {r.unread.length > 0 && (
             <>
-              <p>{r.unread.length} fiche(s) pas encore lues ou confirmées.</p>
+              <p>{t("unread", { n: r.unread.length })}</p>
               <ul className="space-y-1">
                 {r.unread.map((d) => (
                   <li key={d.id}>
@@ -129,10 +124,10 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
           )}
         </Step>
 
-        <Step title="2. Fiches reçues" tone={r.gaps.length || !r.over ? "warn" : "ok"}>
-          {!r.over && <p>Le mois n&apos;est pas terminé : il finit le {frDate(period.endDate)}.</p>}
+        <Step title={t("step2")} tone={r.gaps.length || !r.over ? "warn" : "ok"}>
+          {!r.over && <p>{t("notOver", { date: frDate(period.endDate) })}</p>}
           {r.gaps.length === 0 ? (
-            <p>Chaque employé actif a au moins une ligne par semaine.</p>
+            <p>{t("complete")}</p>
           ) : (
             <ul className="space-y-1.5">
               {r.gaps.map((g) => (
@@ -145,7 +140,7 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
                   </Link>
                   <CoverageBadge state={g.state} />
                   <span className="text-xs tabular text-slate-500">
-                    {g.covered}/{g.expected} employés
+                    {tt("employees", { n: `${g.covered}/${g.expected}` })}
                   </span>
                 </li>
               ))}
@@ -154,16 +149,14 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
         </Step>
 
         <Step
-          title="3. Vérification des heures"
+          title={t("step3")}
           tone={r.variance.length || r.alerts.length || r.unpaid.length ? "warn" : r.previous ? "ok" : "info"}
         >
-          <p>
-            {r.paid} employé(s) avec des lignes validées, {hours(r.hours, false)} h au total.
-          </p>
+          <p>{t("paid", { n: r.paid, h: hours(r.hours, false) })}</p>
           {r.unpaid.length > 0 && (
             <details>
               <summary className="cursor-pointer text-slate-900">
-                {r.unpaid.length} employé(s) actif(s) sans aucune ligne validée ce mois-ci
+                {t("unpaid", { n: r.unpaid.length })}
               </summary>
               <ul className="mt-2 space-y-1 ps-4">
                 {r.unpaid.map((e) => (
@@ -180,7 +173,7 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
           {r.alerts.length > 0 && (
             <details>
               <summary className="cursor-pointer text-slate-900">
-                {r.alerts.length} dépassement(s) des plafonds légaux
+                {t("alerts", { n: r.alerts.length })}
               </summary>
               <ul className="mt-2 space-y-1 ps-4">
                 {r.alerts.map((a) => (
@@ -188,26 +181,24 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
                     <Link className={link} href={`/employees/${a.employeeId}?month=${a.when.slice(0, 7)}`}>
                       {a.matricule} · {a.fullName}
                     </Link>{" "}
-                    {alertText(a)}
+                    {alertText(ta, a)}
                   </li>
                 ))}
               </ul>
             </details>
           )}
-          {!r.previous && <p>Pas de mois précédent à comparer.</p>}
-          {r.previous && r.variance.length === 0 && <p>Pas d&apos;écart notable avec {r.previous}.</p>}
+          {!r.previous && <p>{t("noPrevious")}</p>}
+          {r.previous && r.variance.length === 0 && <p>{t("noVariance", { label: r.previous })}</p>}
           {r.variance.length > 0 && (
             <>
-              <p>
-                {r.variance.length} écart(s) avec {r.previous} de plus d&apos;une journée et de 20 % :
-              </p>
+              <p>{t("variance", { n: r.variance.length, label: r.previous ?? "" })}</p>
               <Table>
                 <thead>
                   <tr>
-                    <Th>Employé</Th>
+                    <Th>{tc("employee")}</Th>
                     <Th>{r.previous}</Th>
                     <Th>{period.label}</Th>
-                    <Th>Écart</Th>
+                    <Th>{t("gap")}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -216,12 +207,16 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
                       <Td>
                         {v.matricule} · {v.fullName}
                       </Td>
-                      <Td className="tabular">{hours(v.before, false)} h</Td>
-                      <Td className="tabular">{hours(v.after, false)} h</Td>
+                      <Td className="tabular">
+                        {hours(v.before, false)} {tc("h")}
+                      </Td>
+                      <Td className="tabular">
+                        {hours(v.after, false)} {tc("h")}
+                      </Td>
                       <Td className="whitespace-nowrap tabular">
                         {v.after > v.before ? "+" : "−"}
-                        {hours(Math.abs(v.after - v.before), false)} h
-                        <span className="block text-xs text-slate-500">{KIND[v.kind]}</span>
+                        {hours(Math.abs(v.after - v.before), false)} {tc("h")}
+                        <span className="block text-xs text-slate-500">{t(v.kind)}</span>
                       </Td>
                     </tr>
                   ))}
@@ -231,19 +226,12 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
           )}
         </Step>
 
-        <Step title="4. Verrouiller" tone={open ? "info" : "ok"}>
+        <Step title={t("step4")} tone={open ? "info" : "ok"}>
           {!open ? (
-            <p>
-              Période verrouillée{period.lockedAt && <> le {frDateTime(period.lockedAt)}</>}. Ses heures ne
-              changent plus.
-            </p>
+            <p>{period.lockedAt ? t("lockedAt", { date: frDateTime(period.lockedAt) }) : t("locked")}</p>
           ) : (
             <>
-              <p>
-                {blocked
-                  ? "Traitez d'abord les lignes et les fiches de l'étape 1."
-                  : "Plus aucune modification ne sera possible sans réouverture par l'administrateur."}
-              </p>
+              <p>{blocked ? t("firstStep1") : t("noMoreEdits")}</p>
               {can(user.role, "period:lock") && (
                 <LockPeriod periodId={period.id} blocked={blocked} gaps={r.gaps.length} />
               )}
@@ -251,8 +239,8 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
           )}
         </Step>
 
-        <Step title="5. Exporter vers la paie" tone={period.exports.length && !open ? "ok" : "info"}>
-          {open && <p>Disponible une fois la période verrouillée.</p>}
+        <Step title={t("step5")} tone={period.exports.length && !open ? "ok" : "info"}>
+          {open && <p>{t("exportLater")}</p>}
           {!open && (
             <PeriodActions
               periodId={period.id}
@@ -264,7 +252,7 @@ export default async function ClosingPage({ params }: { params: Promise<{ id: st
           )}
           {period.exports.map((e) => (
             <a key={e.id} href={`/api/exports/${e.id}`} className={cn("block", link)}>
-              {e.format.toUpperCase()} · {frDateTime(e.createdAt)} · {e.rowCount} salarié(s)
+              {e.format.toUpperCase()} · {frDateTime(e.createdAt)} · {tp("people", { n: e.rowCount })}
             </a>
           ))}
         </Step>

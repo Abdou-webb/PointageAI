@@ -1,26 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 import type { SheetInspection } from "@pointage/excel";
-import {
-  EXCEL_FIELD_LABELS,
-  EXCEL_FIELDS,
-  type ExcelField,
-  type ExcelLayout,
-  type ExcelMapping,
-} from "@pointage/shared";
+import { EXCEL_FIELDS, type ExcelField, type ExcelLayout, type ExcelMapping } from "@pointage/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
 import { saveMapping } from "./actions";
 
-const LAYOUT_LABEL: Record<ExcelLayout, string> = {
-  daily: "Une ligne par employé et par jour",
-  monthly_grid: "Grille mensuelle (colonnes 1 à 31)",
-  totals: "Totaux par période (heures normales, HS)",
-};
+const LAYOUTS: ExcelLayout[] = ["daily", "monthly_grid", "totals"];
 
 function cellText(v: unknown) {
   if (v == null) return "";
@@ -39,6 +30,7 @@ export function MappingForm({
   initial: ExcelMapping;
   templateName: string;
 }) {
+  const t = useTranslations("import");
   const router = useRouter();
   const [sheetName, setSheetName] = useState(sheets[0]?.name ?? "");
   const [layout, setLayout] = useState<ExcelLayout>(initial.layout);
@@ -76,16 +68,14 @@ export function MappingForm({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Associer les colonnes</CardTitle>
-        <span className="text-xs text-slate-500">
-          Le format sera reconnu automatiquement aux prochains dépôts.
-        </span>
+        <CardTitle>{t("map")}</CardTitle>
+        <span className="text-xs text-slate-500">{t("mapHelp")}</span>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-3">
           {sheets.length > 1 && (
             <div>
-              <Label>Onglet</Label>
+              <Label>{t("sheet")}</Label>
               <Select value={sheetName} onChange={(e) => setSheetName(e.target.value)}>
                 {sheets.map((s) => (
                   <option key={s.name}>{s.name}</option>
@@ -94,25 +84,22 @@ export function MappingForm({
             </div>
           )}
           <div>
-            <Label>Organisation du fichier</Label>
+            <Label>{t("organisation")}</Label>
             <Select value={layout} onChange={(e) => setLayout(e.target.value as ExcelLayout)}>
-              {Object.entries(LAYOUT_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
+              {LAYOUTS.map((l) => (
+                <option key={l} value={l}>
+                  {t(`${l}Long`)}
                 </option>
               ))}
             </Select>
           </div>
           <div>
-            <Label>Nom du modèle</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ex. Siège — compta" />
+            <Label>{t("modelName")}</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("modelHint")} />
           </div>
         </div>
 
-        <p className="text-sm text-slate-600">
-          En-tête détecté ligne {sheet.headerRow + 1}. Choisissez le champ correspondant à chaque colonne ;
-          les colonnes inutiles restent sur « Ignorer ».
-        </p>
+        <p className="text-sm text-slate-600">{t("header", { n: sheet.headerRow + 1 })}</p>
 
         <div className="overflow-x-auto rounded-md border border-slate-200">
           <table className="text-sm">
@@ -124,10 +111,12 @@ export function MappingForm({
                     className="min-w-36 border-b border-e border-slate-200 bg-slate-50 p-2 text-start align-top"
                   >
                     <div className="mb-1 truncate text-xs font-semibold text-slate-700" title={h}>
-                      {h || <span className="text-slate-400">(vide)</span>}
+                      {h || <span className="text-slate-400">{t("emptyHeader")}</span>}
                     </div>
                     {String(i) in dayColumns ? (
-                      <span className="text-xs text-brand-600">jour {dayColumns[String(i)]}</span>
+                      <span className="text-xs text-brand-600">
+                        {t("dayColumn", { n: dayColumns[String(i)]! })}
+                      </span>
                     ) : (
                       <select
                         className={cn(
@@ -142,7 +131,7 @@ export function MappingForm({
                       >
                         {EXCEL_FIELDS.map((f) => (
                           <option key={f} value={f}>
-                            {EXCEL_FIELD_LABELS[f]}
+                            {t(`fields.${f}`)}
                           </option>
                         ))}
                       </select>
@@ -169,11 +158,11 @@ export function MappingForm({
         </div>
 
         {[...used.entries()].some(([, n]) => n > 1) && (
-          <p className="text-sm text-red-600">Un même champ est associé à plusieurs colonnes.</p>
+          <p className="text-sm text-red-600">{t("duplicateField")}</p>
         )}
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Button onClick={submit} disabled={pending || [...used.values()].some((n) => n > 1)}>
-          Enregistrer le modèle et analyser
+          {t("saveMapping")}
         </Button>
       </CardContent>
     </Card>

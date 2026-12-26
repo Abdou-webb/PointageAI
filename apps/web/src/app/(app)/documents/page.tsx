@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { prisma, type DocumentStatus, type Prisma } from "@pointage/db";
 import { StatusBadge } from "@/components/status-badge";
 import { Card, PageHeader } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { EmptyRow, Table, Td, Th } from "@/components/ui/table";
 import { currentUser, siteScope } from "@/lib/session";
 import { frDate, frDateTime } from "@/lib/utils";
 import { MySheetsPage } from "./my-sheets-page";
+import { errorText } from "@/lib/error-text";
 
 export const metadata = { title: "Documents" };
 
@@ -33,11 +34,14 @@ export default async function DocumentsPage({
 }: {
   searchParams: Promise<{ status?: string; site?: string; period?: string; q?: string; page?: string }>;
 }) {
+  const tc = await getTranslations("common");
   const user = await currentUser();
   if (user.role === "POINTEUR") return <MySheetsPage user={user} />;
 
   const sp = await searchParams;
-  const t = await getTranslations("status");
+  const t = await getTranslations("documents");
+  const ts = await getTranslations("status");
+  const locale = await getLocale();
   const page = Math.max(1, Number(sp.page) || 1);
   const scope = siteScope(user);
 
@@ -71,22 +75,22 @@ export default async function DocumentsPage({
 
   return (
     <>
-      <PageHeader title="Documents">
-        <span className="text-sm text-slate-500">{total} document(s)</span>
+      <PageHeader title={t("title")}>
+        <span className="text-sm text-slate-500">{t("count", { n: total })}</span>
       </PageHeader>
 
       <form className="mb-4 grid gap-2 sm:grid-cols-5">
-        <Input name="q" placeholder="Nom du fichier…" defaultValue={sp.q} />
+        <Input name="q" placeholder={t("search")} defaultValue={sp.q} />
         <Select name="status" defaultValue={sp.status ?? ""}>
-          <option value="">Tous les statuts</option>
+          <option value="">{t("allStatuses")}</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
-              {t(s)}
+              {ts(s)}
             </option>
           ))}
         </Select>
         <Select name="site" defaultValue={sp.site ?? ""}>
-          <option value="">Tous les sites</option>
+          <option value="">{tc("allSites")}</option>
           {sites.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
@@ -94,7 +98,7 @@ export default async function DocumentsPage({
           ))}
         </Select>
         <Select name="period" defaultValue={sp.period ?? ""}>
-          <option value="">Toutes les périodes</option>
+          <option value="">{tc("allPeriods")}</option>
           {periods.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}
@@ -102,7 +106,7 @@ export default async function DocumentsPage({
           ))}
         </Select>
         <Button type="submit" variant="outline">
-          Filtrer
+          {tc("filter")}
         </Button>
       </form>
 
@@ -110,17 +114,17 @@ export default async function DocumentsPage({
         <Table>
           <thead>
             <tr>
-              <Th>Fichier</Th>
-              <Th>Type</Th>
-              <Th>Site</Th>
-              <Th>Période</Th>
-              <Th>Lignes</Th>
-              <Th>Déposé</Th>
-              <Th>Statut</Th>
+              <Th>{tc("file")}</Th>
+              <Th>{tc("type")}</Th>
+              <Th>{tc("site")}</Th>
+              <Th>{tc("period")}</Th>
+              <Th>{tc("lines")}</Th>
+              <Th>{t("sent")}</Th>
+              <Th>{tc("status")}</Th>
             </tr>
           </thead>
           <tbody>
-            {docs.length === 0 && <EmptyRow cols={7}>Aucun document ne correspond aux filtres.</EmptyRow>}
+            {docs.length === 0 && <EmptyRow cols={7}>{t("empty")}</EmptyRow>}
             {docs.map((d) => (
               <tr key={d.id} className="hover:bg-slate-50">
                 <Td className="max-w-xs">
@@ -128,11 +132,15 @@ export default async function DocumentsPage({
                     {d.filename}
                   </Link>
                   {d.sheetDate && (
-                    <span className="text-xs text-slate-400">semaine du {frDate(d.sheetDate)}</span>
+                    <span className="text-xs text-slate-400">
+                      {tc("weekOf", { date: frDate(d.sheetDate) })}
+                    </span>
                   )}
-                  {d.error && <span className="block truncate text-xs text-red-600">{d.error}</span>}
+                  {d.error && (
+                    <span className="block truncate text-xs text-red-600">{errorText(locale, d.error)}</span>
+                  )}
                 </Td>
-                <Td>{d.source === "SCAN" ? "Scan" : "Excel"}</Td>
+                <Td>{d.source === "SCAN" ? tc("scan") : "Excel"}</Td>
                 <Td>{d.site.name}</Td>
                 <Td>{d.period.label}</Td>
                 <Td className="tabular">{d._count.entries}</Td>
@@ -154,12 +162,12 @@ export default async function DocumentsPage({
         <div className="mt-4 flex justify-end gap-2 text-sm">
           {page > 1 && (
             <Link className="text-brand-600" href={{ query: { ...sp, page: page - 1 } }}>
-              ← Précédents
+              {t("previous")}
             </Link>
           )}
           {page * 50 < total && (
             <Link className="text-brand-600" href={{ query: { ...sp, page: page + 1 } }}>
-              Suivants →
+              {t("next")}
             </Link>
           )}
         </div>

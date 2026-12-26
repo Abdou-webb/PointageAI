@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { prisma } from "@pointage/db";
 import { can } from "@pointage/shared";
 import { StatusBadge } from "@/components/status-badge";
@@ -11,6 +12,8 @@ import { NewPeriodButton, PeriodActions } from "./period-actions";
 export const metadata = { title: "Périodes de paie" };
 
 export default async function PeriodsPage() {
+  const t = await getTranslations("periods");
+  const tc = await getTranslations("common");
   const user = await currentUser();
   const periods = await prisma.payPeriod.findMany({
     orderBy: { startDate: "desc" },
@@ -36,22 +39,22 @@ export default async function PeriodsPage() {
 
   return (
     <>
-      <PageHeader title="Périodes de paie">{can(user.role, "period:lock") && <NewPeriodButton />}</PageHeader>
+      <PageHeader title={t("title")}>{can(user.role, "period:lock") && <NewPeriodButton />}</PageHeader>
       <Card>
         <Table>
           <thead>
             <tr>
-              <Th>Période</Th>
-              <Th>Du — au</Th>
-              <Th>À valider</Th>
-              <Th>Validés</Th>
-              <Th>Statut</Th>
-              <Th>Exports</Th>
-              <Th>Actions</Th>
+              <Th>{tc("period")}</Th>
+              <Th>{t("range")}</Th>
+              <Th>{tc("toReview")}</Th>
+              <Th>{t("validated")}</Th>
+              <Th>{tc("status")}</Th>
+              <Th>{t("exports")}</Th>
+              <Th>{tc("actions")}</Th>
             </tr>
           </thead>
           <tbody>
-            {periods.length === 0 && <EmptyRow cols={7}>Aucune période.</EmptyRow>}
+            {periods.length === 0 && <EmptyRow cols={7}>{t("none")}</EmptyRow>}
             {periods.map((p, i) => {
               const c = (s: string) => counts[i]!.find((x) => x.status === s)?._count ?? 0;
               return (
@@ -78,7 +81,8 @@ export default async function PeriodsPage() {
                         href={`/api/exports/${e.id}`}
                         className="block text-brand-600 hover:underline"
                       >
-                        {e.format.toUpperCase()} · {frDateTime(e.createdAt)} · {e.rowCount} sal.
+                        {e.format.toUpperCase()} · {frDateTime(e.createdAt)} ·{" "}
+                        {t("people", { n: e.rowCount })}
                       </a>
                     ))}
                   </Td>
@@ -97,10 +101,7 @@ export default async function PeriodsPage() {
           </tbody>
         </Table>
       </Card>
-      <p className="mt-3 text-xs text-slate-500">
-        Seuls les pointages validés sont exportés. Une période verrouillée n&apos;accepte plus aucune
-        modification ; sa réouverture est tracée dans le journal d&apos;audit.
-      </p>
+      <p className="mt-3 text-xs text-slate-500">{t("help")}</p>
     </>
   );
 }

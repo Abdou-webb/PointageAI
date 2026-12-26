@@ -107,6 +107,12 @@ Tout en conteneurs (CI, machine plus confortable) : `docker compose --profile fu
 - **Semaine à cheval sur deux mois** : c'est la date de chaque jour qui décide, pas la période choisie au dépôt. Un jour qui tombe dans une période clôturée ne peut pas être validé ; le tableau de bord le signale à la RH, qui rejette la ligne ou fait rouvrir la période. Les heures d'une période clôturée ne sont jamais recalculées.
 - **Plafonds légaux** : 10 h par jour, 60 h par semaine et contingent annuel d'heures supplémentaires. Un dépassement est affiché à la validation et sur le tableau de bord, sans bloquer.
 
+### Français et arabe
+
+Le lien **العربية** / **Français**, en bas du menu, change la langue de toute l'application ; le choix est gardé sur l'appareil. Les textes sont dans `apps/web/messages/fr.json` et `ar.json` (mêmes clés dans les deux fichiers). Les messages d'erreur sont écrits en français dans le code et traduits à l'affichage par `apps/web/messages/errors-ar.json` : un message absent de ce fichier s'affiche en français.
+
+Restent en français : la fiche imprimée (l'OCR attend ce tracé), les fichiers exportés vers la paie, les titres des tableaux de l'assistant et les données elles-mêmes (noms, périodes, jours fériés, motifs saisis).
+
 ### Suivi des fiches
 
 Le menu **Suivi des fiches** montre, site par site et semaine par semaine, ce qui est arrivé. On compte les employés, pas les fichiers : un site peut envoyer deux fiches, ou un seul classeur pour le mois.

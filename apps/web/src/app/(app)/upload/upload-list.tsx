@@ -43,7 +43,7 @@ export function UploadList({ uploads, field = false }: { uploads: Uploads; field
               {!field && it.status && <StatusBadge status={it.status} />}
               {!field && link && (
                 <Link href={link} className="text-sm text-brand-600 hover:underline">
-                  Ouvrir
+                  {t("open")}
                 </Link>
               )}
               {it.retry && (

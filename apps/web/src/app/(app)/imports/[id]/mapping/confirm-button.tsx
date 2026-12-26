@@ -1,10 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { confirmImport } from "./actions";
 
 export function ConfirmButton({ documentId, count }: { documentId: string; count: number }) {
+  const t = useTranslations("import");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
@@ -19,7 +21,7 @@ export function ConfirmButton({ documentId, count }: { documentId: string; count
           })
         }
       >
-        Confirmer l&apos;import de {count} ligne(s)
+        {t("confirm", { n: count })}
       </Button>
       {error && <span className="text-sm text-red-600">{error}</span>}
     </>

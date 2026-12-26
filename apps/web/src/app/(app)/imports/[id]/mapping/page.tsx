@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@pointage/db";
 import type { ImportPreview, SheetInspection } from "@pointage/excel";
 import { excelMappingSchema, formatTime, type ExcelMapping } from "@pointage/shared";
@@ -11,6 +12,7 @@ import { currentUser } from "@/lib/session";
 import { frDate } from "@/lib/utils";
 import { ConfirmButton } from "./confirm-button";
 import { MappingForm } from "./mapping-form";
+import { errorText } from "@/lib/error-text";
 
 export const metadata = { title: "Import Excel" };
 
@@ -21,6 +23,9 @@ export default async function MappingPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ edit?: string }>;
 }) {
+  const t = await getTranslations("import");
+  const tc = await getTranslations("common");
+  const locale = await getLocale();
   await currentUser();
   const { id } = await params;
   const { edit } = await searchParams;
@@ -43,15 +48,17 @@ export default async function MappingPage({
 
   return (
     <>
-      <PageHeader title={`Import — ${doc.filename}`}>
+      <PageHeader title={t("title", { name: doc.filename })}>
         <StatusBadge status={doc.status} />
       </PageHeader>
 
       {(doc.status === "PROCESSING" || doc.status === "UPLOADED") && (
-        <AutoRefresh documentId={doc.id} label="Analyse du classeur en cours…" />
+        <AutoRefresh documentId={doc.id} label={t("reading")} />
       )}
       {doc.status === "FAILED" && (
-        <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">Échec : {doc.error}</p>
+        <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+          {t("failed", { error: errorText(locale, doc.error ?? "") })}
+        </p>
       )}
 
       {showForm && inspection && (
@@ -68,13 +75,13 @@ export default async function MappingPage({
           <div className="grid gap-4 sm:grid-cols-3">
             <Card>
               <CardContent>
-                <p className="text-sm text-slate-500">Lignes valides</p>
+                <p className="text-sm text-slate-500">{t("validLines")}</p>
                 <p className="text-3xl font-semibold text-emerald-700">{preview.valid.length}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent>
-                <p className="text-sm text-slate-500">Erreurs</p>
+                <p className="text-sm text-slate-500">{t("errors")}</p>
                 <p className={`text-3xl font-semibold ${preview.errors.length ? "text-red-600" : ""}`}>
                   {preview.errors.length}
                 </p>
@@ -82,17 +89,17 @@ export default async function MappingPage({
             </Card>
             <Card>
               <CardContent>
-                <p className="text-sm text-slate-500">Format</p>
+                <p className="text-sm text-slate-500">{t("format")}</p>
                 <p className="text-lg font-semibold">
                   {
                     {
-                      daily: "Ligne par jour",
-                      monthly_grid: "Grille mensuelle",
-                      totals: "Totaux par période",
+                      daily: t("daily"),
+                      monthly_grid: t("monthly_grid"),
+                      totals: t("totals"),
                     }[preview.layout]
                   }
                 </p>
-                <p className="text-xs text-slate-500">modèle « {doc.template?.name} »</p>
+                <p className="text-xs text-slate-500">{t("model", { name: doc.template?.name ?? "" })}</p>
               </CardContent>
             </Card>
           </div>
@@ -100,30 +107,26 @@ export default async function MappingPage({
           <div className="flex flex-wrap items-center gap-3">
             <ConfirmButton documentId={id} count={preview.valid.length} />
             <Link href={`/imports/${id}/mapping?edit=1`} className="text-sm text-brand-600 hover:underline">
-              Modifier l&apos;association des colonnes
+              {t("editMapping")}
             </Link>
             {preview.layout === "totals" && (
-              <span className="text-xs text-amber-700">
-                Fichier de totaux : les HS sont comptées à 25 % faute de détail par jour.
-              </span>
+              <span className="text-xs text-amber-700">{t("totalsWarning")}</span>
             )}
           </div>
 
           {preview.errors.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Lignes rejetées</CardTitle>
-                <span className="text-xs text-slate-500">
-                  à corriger dans le fichier puis redéposer, ou à saisir à la validation
-                </span>
+                <CardTitle>{t("rejected")}</CardTitle>
+                <span className="text-xs text-slate-500">{t("rejectedHelp")}</span>
               </CardHeader>
               <Table>
                 <thead>
                   <tr>
-                    <Th>Onglet</Th>
-                    <Th>Ligne</Th>
-                    <Th>Cellule</Th>
-                    <Th>Problème</Th>
+                    <Th>{t("sheet")}</Th>
+                    <Th>{t("line")}</Th>
+                    <Th>{t("cell")}</Th>
+                    <Th>{t("problem")}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -132,7 +135,7 @@ export default async function MappingPage({
                       <Td>{e.sheet}</Td>
                       <Td className="tabular">{e.row}</Td>
                       <Td className="font-mono text-xs">{e.column ? `${e.column}${e.row}` : "—"}</Td>
-                      <Td className="text-red-700">{e.message}</Td>
+                      <Td className="text-red-700">{errorText(locale, e.message)}</Td>
                     </tr>
                   ))}
                 </tbody>
@@ -142,20 +145,20 @@ export default async function MappingPage({
 
           <Card>
             <CardHeader>
-              <CardTitle>Aperçu des lignes valides</CardTitle>
-              <span className="text-xs text-slate-500">50 premières</span>
+              <CardTitle>{t("preview")}</CardTitle>
+              <span className="text-xs text-slate-500">{t("first50")}</span>
             </CardHeader>
             <Table>
               <thead>
                 <tr>
-                  <Th>Ligne</Th>
-                  <Th>Matricule</Th>
-                  <Th>Date</Th>
-                  <Th>Entrée</Th>
-                  <Th>Sortie</Th>
-                  <Th>Pause</Th>
-                  <Th>Durée décl.</Th>
-                  <Th>Absence</Th>
+                  <Th>{t("line")}</Th>
+                  <Th>{tc("matricule")}</Th>
+                  <Th>{tc("date")}</Th>
+                  <Th>{tc("in")}</Th>
+                  <Th>{tc("out")}</Th>
+                  <Th>{tc("break")}</Th>
+                  <Th>{t("declared")}</Th>
+                  <Th>{tc("absence")}</Th>
                 </tr>
               </thead>
               <tbody>
@@ -167,14 +170,14 @@ export default async function MappingPage({
                     <Td className="tabular">{formatTime(r.timeIn)}</Td>
                     <Td className="tabular">
                       {formatTime(r.timeOut)}
-                      {r.nightShift && <span className="ms-1 text-xs text-slate-400">(nuit)</span>}
+                      {r.nightShift && <span className="ms-1 text-xs text-slate-400">{tc("nightTag")}</span>}
                     </Td>
                     <Td className="tabular">{r.breakMinutes || ""}</Td>
                     <Td className="tabular">
                       {r.declaredMinutes
-                        ? `${(r.declaredMinutes / 60).toFixed(2)} h`
+                        ? `${(r.declaredMinutes / 60).toFixed(2)} ${tc("h")}`
                         : r.manualHours
-                          ? `${((r.normalMinutes ?? 0) / 60).toFixed(2)} h`
+                          ? `${((r.normalMinutes ?? 0) / 60).toFixed(2)} ${tc("h")}`
                           : ""}
                     </Td>
                     <Td>{r.absenceCode}</Td>
@@ -188,9 +191,9 @@ export default async function MappingPage({
 
       {doc.status !== "MAPPING_REQUIRED" && doc.status !== "PREVIEW" && doc.status !== "PROCESSING" && (
         <p className="text-sm">
-          Import déjà confirmé.{" "}
+          {t("done")}{" "}
           <Link className="text-brand-600 hover:underline" href={`/documents/${id}/review`}>
-            Aller à la validation
+            {t("goReview")}
           </Link>
         </p>
       )}

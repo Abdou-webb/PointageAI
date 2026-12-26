@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { prisma, RULES_SETTING_KEY } from "@pointage/db";
 import { NON_AGRICOLE, resolveConfig, type RuleConfig } from "@pointage/rules";
 import { PageHeader } from "@/components/ui/card";
@@ -7,6 +8,7 @@ import { HolidaysEditor, RulesForm, SitePresets } from "./rules-form";
 export const metadata = { title: "Règles de calcul" };
 
 export default async function RulesPage() {
+  const t = await getTranslations("rules");
   await currentUser();
   const [setting, holidays, sites] = await Promise.all([
     prisma.setting.findUnique({ where: { key: RULES_SETTING_KEY } }),
@@ -20,7 +22,7 @@ export default async function RulesPage() {
 
   return (
     <>
-      <PageHeader title="Règles de calcul" />
+      <PageHeader title={t("title")} />
       <div className="grid gap-6 xl:grid-cols-2">
         <div className="space-y-6">
           <RulesForm initial={cfg} />

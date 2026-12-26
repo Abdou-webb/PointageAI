@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@pointage/db";
 import { formatTime } from "@pointage/shared";
 import { StatusBadge } from "@/components/status-badge";
@@ -16,6 +17,9 @@ export default async function TimesheetsPage({
 }: {
   searchParams: Promise<{ period?: string; site?: string; view?: string; employee?: string }>;
 }) {
+  const t = await getTranslations("timesheets");
+  const tc = await getTranslations("common");
+  const locale = await getLocale();
   await currentUser();
   const sp = await searchParams;
   const [periods, sites] = await Promise.all([
@@ -24,7 +28,7 @@ export default async function TimesheetsPage({
   ]);
   const period =
     periods.find((p) => p.id === sp.period) ?? periods.find((p) => p.status === "OPEN") ?? periods[0];
-  if (!period) return <PageHeader title="Pointages" />;
+  if (!period) return <PageHeader title={t("short")} />;
 
   const where = {
     workDate: { gte: period.startDate, lte: period.endDate },
@@ -63,7 +67,7 @@ export default async function TimesheetsPage({
 
   return (
     <>
-      <PageHeader title="Pointages consolidés" />
+      <PageHeader title={t("title")} />
       <form className="mb-4 flex flex-wrap gap-2">
         <Select name="period" defaultValue={period.id} className="w-48">
           {periods.map((p) => (
@@ -73,7 +77,7 @@ export default async function TimesheetsPage({
           ))}
         </Select>
         <Select name="site" defaultValue={sp.site ?? ""} className="w-48">
-          <option value="">Tous les sites</option>
+          <option value="">{tc("allSites")}</option>
           {sites.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
@@ -81,11 +85,11 @@ export default async function TimesheetsPage({
           ))}
         </Select>
         <Select name="view" defaultValue={sp.view ?? "employee"} className="w-44">
-          <option value="employee">Par employé</option>
-          <option value="day">Par jour</option>
+          <option value="employee">{t("byEmployee")}</option>
+          <option value="day">{t("byDay")}</option>
         </Select>
         <Button type="submit" variant="outline">
-          Afficher
+          {tc("show")}
         </Button>
       </form>
 
@@ -94,35 +98,37 @@ export default async function TimesheetsPage({
           <Table>
             <thead>
               <tr>
-                <Th>Date</Th>
-                <Th>Employé</Th>
-                <Th>Entrée</Th>
-                <Th>Sortie</Th>
-                <Th>Pause</Th>
-                <Th>Abs.</Th>
-                <Th>HN</Th>
-                <Th>HS 25</Th>
-                <Th>HS 50</Th>
-                <Th>HS 100</Th>
-                <Th>Statut</Th>
+                <Th>{tc("date")}</Th>
+                <Th>{tc("employee")}</Th>
+                <Th>{tc("in")}</Th>
+                <Th>{tc("out")}</Th>
+                <Th>{tc("break")}</Th>
+                <Th>{t("abs")}</Th>
+                <Th>{tc("normalHours")}</Th>
+                <Th>{tc("ot25")}</Th>
+                <Th>{tc("ot50")}</Th>
+                <Th>{tc("ot100")}</Th>
+                <Th>{tc("status")}</Th>
               </tr>
             </thead>
             <tbody>
-              {detail.length === 0 && <EmptyRow cols={11}>Aucun pointage.</EmptyRow>}
+              {detail.length === 0 && <EmptyRow cols={11}>{t("none")}</EmptyRow>}
               {detail.map((e) => (
                 <tr key={e.id}>
-                  <Td className="tabular">{frDate(e.workDate, { weekday: "short" })}</Td>
+                  <Td className="tabular">{frDate(e.workDate, { weekday: "short" }, locale)}</Td>
                   <Td>
                     {e.employee ? (
                       `${e.employee.matricule} · ${e.employee.fullName}`
                     ) : (
-                      <span className="text-amber-700">non rapproché ({e.rawName ?? e.rawMatricule})</span>
+                      <span className="text-amber-700">
+                        {t("unmatchedRow", { who: e.rawName ?? e.rawMatricule ?? "?" })}
+                      </span>
                     )}
                   </Td>
                   <Td className="tabular">{formatTime(e.timeIn)}</Td>
                   <Td className="tabular">
                     {formatTime(e.timeOut)}
-                    {e.nightShift && <span className="text-xs text-slate-400"> (nuit)</span>}
+                    {e.nightShift && <span className="text-xs text-slate-400"> {tc("nightTag")}</span>}
                   </Td>
                   <Td className="tabular">{e.breakMinutes || ""}</Td>
                   <Td>{e.absenceCode}</Td>
@@ -143,44 +149,44 @@ export default async function TimesheetsPage({
           <Table>
             <thead>
               <tr>
-                <Th>Matricule</Th>
-                <Th>Nom</Th>
-                <Th>Site</Th>
-                <Th>Lignes</Th>
-                <Th>HN</Th>
-                <Th>HS 25 %</Th>
-                <Th>HS 50 %</Th>
-                <Th>HS 100 %</Th>
-                <Th>À valider</Th>
+                <Th>{tc("matricule")}</Th>
+                <Th>{tc("name")}</Th>
+                <Th>{tc("site")}</Th>
+                <Th>{tc("lines")}</Th>
+                <Th>{tc("normalHours")}</Th>
+                <Th>{tc("ot25")}</Th>
+                <Th>{tc("ot50")}</Th>
+                <Th>{tc("ot100")}</Th>
+                <Th>{tc("toReview")}</Th>
               </tr>
             </thead>
             <tbody>
-              {totals.length === 0 && <EmptyRow cols={9}>Aucun pointage sur cette période.</EmptyRow>}
+              {totals.length === 0 && <EmptyRow cols={9}>{t("nonePeriod")}</EmptyRow>}
               {totals
-                .map((t) => ({ t, e: t.employeeId ? empById.get(t.employeeId) : undefined }))
+                .map((row) => ({ row, e: row.employeeId ? empById.get(row.employeeId) : undefined }))
                 .sort((a, b) => (a.e?.matricule ?? "~").localeCompare(b.e?.matricule ?? "~"))
-                .map(({ t, e }) => (
-                  <tr key={t.employeeId ?? "none"} className="hover:bg-slate-50">
+                .map(({ row, e }) => (
+                  <tr key={row.employeeId ?? "none"} className="hover:bg-slate-50">
                     <Td>{e?.matricule ?? "—"}</Td>
                     <Td>
                       {e ? (
                         <Link
                           className="text-brand-600 hover:underline"
-                          href={{ query: { period: period.id, employee: t.employeeId } }}
+                          href={{ query: { period: period.id, employee: row.employeeId } }}
                         >
                           {e.fullName}
                         </Link>
                       ) : (
-                        <span className="text-amber-700">Lignes non rapprochées</span>
+                        <span className="text-amber-700">{t("unmatched")}</span>
                       )}
                     </Td>
                     <Td>{e?.site.name}</Td>
-                    <Td className="tabular">{t._count}</Td>
-                    <Td className="tabular font-medium">{hours(t._sum.normalHours, false)}</Td>
-                    <Td className="tabular">{hours(t._sum.overtime25)}</Td>
-                    <Td className="tabular">{hours(t._sum.overtime50)}</Td>
-                    <Td className="tabular">{hours(t._sum.overtime100)}</Td>
-                    <Td className="tabular text-amber-700">{pendingBy.get(t.employeeId) || ""}</Td>
+                    <Td className="tabular">{row._count}</Td>
+                    <Td className="tabular font-medium">{hours(row._sum.normalHours, false)}</Td>
+                    <Td className="tabular">{hours(row._sum.overtime25)}</Td>
+                    <Td className="tabular">{hours(row._sum.overtime50)}</Td>
+                    <Td className="tabular">{hours(row._sum.overtime100)}</Td>
+                    <Td className="tabular text-amber-700">{pendingBy.get(row.employeeId) || ""}</Td>
                   </tr>
                 ))}
             </tbody>

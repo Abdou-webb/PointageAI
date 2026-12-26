@@ -99,13 +99,16 @@ export const newLineSchema = z.object({
 export type NewLine = z.infer<typeof newLineSchema>;
 
 export const employeeCsvRowSchema = z.object({
-  matricule: z.string().trim().min(1).max(32),
-  full_name: z.string().trim().min(2).max(120),
-  cin: z.string().trim().max(16).optional().or(z.literal("")),
-  cnss: z.string().trim().max(16).optional().or(z.literal("")),
-  site: z.string().trim().min(1),
+  matricule: z.string().trim().min(1, "matricule obligatoire").max(32, "matricule trop long"),
+  full_name: z.string().trim().min(2, "nom obligatoire").max(120, "nom trop long"),
+  cin: z.string().trim().max(16, "CIN trop longue").optional(),
+  cnss: z.string().trim().max(16, "CNSS trop longue").optional(),
+  site: z.string().trim().min(1, "site obligatoire"),
   contract_type: z.string().trim().optional(),
-  monthly_salary: z.coerce.number().nonnegative().optional(),
+  monthly_salary: z.coerce
+    .number({ invalid_type_error: "salaire invalide" })
+    .nonnegative("salaire invalide")
+    .optional(),
 });
 
 const optionalId = z
