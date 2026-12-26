@@ -3,7 +3,6 @@
 import { useMutation } from "@tanstack/react-query";
 import {
   createColumnHelper,
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type RowSelectionState,
@@ -22,7 +21,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { EntryPatch } from "@pointage/shared";
 import { useAsk } from "@/components/ask";
 import { ConfidenceBadge, StatusBadge } from "@/components/status-badge";
@@ -81,6 +80,14 @@ function fieldConfidence(row: EntryRow, f: Field): number | null {
   if (f === "employee" && !row.employeeId) return 0;
   const vals = CONF[f].map((k) => row.fieldConfidence[k]).filter((v): v is number => typeof v === "number");
   return vals.length ? Math.min(...vals) : null;
+}
+
+/**
+ * À la place de flexRender, qui monte chaque cellule comme un composant : les colonnes étant
+ * recréées à chaque rendu, le champ serait remplacé dès le clic et la frappe perdue.
+ */
+function render<C>(content: ((ctx: C) => ReactNode) | string | undefined, ctx: C): ReactNode {
+  return typeof content === "function" ? content(ctx) : content;
 }
 
 const key = (id: string, f: Field) => `${id}:${f}`;
@@ -664,7 +671,7 @@ export function ReviewWorkspace(props: Props) {
                       key={h.id}
                       className="border-b border-slate-200 bg-slate-50 px-2 py-2 text-start text-xs font-semibold text-slate-500"
                     >
-                      {flexRender(h.column.columnDef.header, h.getContext())}
+                      {render(h.column.columnDef.header, h.getContext())}
                     </th>
                   ))}
                 </tr>
@@ -697,7 +704,7 @@ export function ReviewWorkspace(props: Props) {
                             data-label={typeof header === "string" ? header : undefined}
                             className="px-1.5 py-1 align-top"
                           >
-                            {flexRender(content, cell.getContext())}
+                            {render(content, cell.getContext())}
                           </td>
                         );
                       })}
