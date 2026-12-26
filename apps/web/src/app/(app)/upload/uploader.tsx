@@ -37,7 +37,7 @@ export function Uploader({
       <Card>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <Label htmlFor="site">Site</Label>
+            <Label htmlFor="site">{t("site")}</Label>
             <Select id="site" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
               {sites.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -47,7 +47,7 @@ export function Uploader({
             </Select>
           </div>
           <div>
-            <Label htmlFor="period">Période</Label>
+            <Label htmlFor="period">{t("period")}</Label>
             <Select id="period" value={periodId} onChange={(e) => setPeriodId(e.target.value)}>
               {periods.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -65,7 +65,7 @@ export function Uploader({
                 </option>
               ))}
             </Select>
-            <p className="mt-1 text-xs text-slate-400">Scans et photos uniquement</p>
+            <p className="mt-1 text-xs text-slate-400">{t("scansOnly")}</p>
           </div>
           <div>
             <Label htmlFor="sheetDate">{t("sheetDate")}</Label>
@@ -102,7 +102,7 @@ export function Uploader({
       >
         <FileUp className="size-10 text-slate-400" />
         <p className="text-slate-600">{t("drop")}</p>
-        <p className="text-xs text-slate-400">PDF, JPG, PNG, XLSX, XLS, CSV · 25 Mo max</p>
+        <p className="text-xs text-slate-400">{t("formats")}</p>
         <div className="flex flex-wrap justify-center gap-2">
           <Button type="button" onClick={() => pickRef.current?.click()}>
             <FileUp /> {t("pick")}
@@ -133,10 +133,7 @@ export function Uploader({
             e.target.value = "";
           }}
         />
-        <p className="max-w-md text-xs text-slate-400">
-          Photo : feuille posée à plat, bien éclairée, sans ombre, cadrée en entier. Le scanner de bureau
-          donne toujours un meilleur résultat.
-        </p>
+        <p className="max-w-md text-xs text-slate-400">{t("tips")}</p>
       </div>
 
       <PhotoPreview uploads={uploads} onRetake={() => cameraRef.current?.click()} />

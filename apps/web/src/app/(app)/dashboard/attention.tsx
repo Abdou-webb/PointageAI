@@ -1,5 +1,7 @@
 import { AlertTriangle, CalendarSearch, CalendarX } from "lucide-react";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import { legalAlerts, prisma } from "@pointage/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { alertText } from "@/lib/alert-text";
@@ -10,6 +12,9 @@ const SHOWN = 6;
 
 /** Ce qui fausserait la paie si personne ne le regardait : fiches absentes, jours hors période, plafonds. */
 export async function Attention() {
+  const t = await getTranslations("dashboard");
+  const tc = await getTranslations("common");
+  const ta = await getTranslations("alerts");
   const periods = await prisma.payPeriod.findMany({
     select: { id: true, label: true, status: true, startDate: true, endDate: true },
   });
@@ -49,14 +54,11 @@ export async function Attention() {
         <Card className="border-amber-300">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <CalendarX className="size-4 text-amber-600" /> Jours arrivés après la clôture
+              <CalendarX className="size-4 text-amber-600" /> {t("lateDays")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
-            <p className="text-slate-600">
-              Ces pointages tombent dans un mois déjà clos : ils ne seront pas payés sans décision de votre
-              part.
-            </p>
+            <p className="text-slate-600">{t("lateDaysHelp")}</p>
             <ul className="space-y-1">
               {docs.slice(0, SHOWN).map((d) => (
                 <li key={d.id}>
@@ -64,13 +66,14 @@ export async function Attention() {
                     {d.filename}
                   </Link>{" "}
                   <span className="text-slate-500">
-                    · {d.site.name} · {late.find((l) => l.documentId === d.id)?._count} ligne(s)
+                    · {d.site.name} ·{" "}
+                    {tc("lineCount", { n: late.find((l) => l.documentId === d.id)?._count ?? 0 })}
                   </span>
                 </li>
               ))}
             </ul>
             {docs.length > SHOWN && (
-              <p className="text-xs text-slate-500">et {docs.length - SHOWN} autre(s) document(s)</p>
+              <p className="text-xs text-slate-500">{tc("others", { n: docs.length - SHOWN })}</p>
             )}
           </CardContent>
         </Card>
@@ -79,7 +82,7 @@ export async function Attention() {
         <Card className="border-amber-300">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-amber-600" /> Plafonds légaux dépassés ({alerts.length})
+              <AlertTriangle className="size-4 text-amber-600" /> {t("limits", { n: alerts.length })}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -92,14 +95,12 @@ export async function Attention() {
                   >
                     {a.matricule} · {a.fullName}
                   </Link>{" "}
-                  <span className="text-slate-600">{alertText(a)}</span>
+                  <span className="text-slate-600">{alertText(ta, a)}</span>
                 </li>
               ))}
             </ul>
             {alerts.length > SHOWN && (
-              <p className="mt-2 text-xs text-slate-500">
-                et {alerts.length - SHOWN} autre(s) dépassement(s)
-              </p>
+              <p className="mt-2 text-xs text-slate-500">{tc("others", { n: alerts.length - SHOWN })}</p>
             )}
           </CardContent>
         </Card>
@@ -109,15 +110,17 @@ export async function Attention() {
 }
 
 function MissingSheets({ weeks }: { weeks: LateWeek[] }) {
+  const t = useTranslations("dashboard");
+  const tc = useTranslations("common");
   const sites = [...new Set(weeks.map((w) => w.siteId))].map((id) => weeks.filter((w) => w.siteId === id));
   return (
     <Card className="border-amber-300">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <CalendarSearch className="size-4 text-amber-600" /> Fiches manquantes ({weeks.length})
+          <CalendarSearch className="size-4 text-amber-600" /> {t("missing", { n: weeks.length })}
         </CardTitle>
         <Link href="/tracking" className="text-sm text-brand-600 hover:underline">
-          Suivi des fiches
+          {t("tracking")}
         </Link>
       </CardHeader>
       <CardContent>
@@ -125,7 +128,7 @@ function MissingSheets({ weeks }: { weeks: LateWeek[] }) {
           {sites.map((list) => (
             <li key={list[0]!.siteId}>
               <span className="font-medium text-slate-900">{list[0]!.siteName}</span>
-              <span className="text-slate-600"> : semaine(s) du </span>
+              <span className="text-slate-600">{t("weeksOf")} </span>
               {list.slice(0, SHOWN).map((w, i) => (
                 <span key={w.week}>
                   {i > 0 && ", "}
@@ -144,7 +147,7 @@ function MissingSheets({ weeks }: { weeks: LateWeek[] }) {
                 </span>
               ))}
               {list.length > SHOWN && (
-                <span className="text-slate-500"> et {list.length - SHOWN} autre(s)</span>
+                <span className="text-slate-500"> {tc("others", { n: list.length - SHOWN })}</span>
               )}
             </li>
           ))}

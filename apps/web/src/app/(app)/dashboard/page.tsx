@@ -58,6 +58,7 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ denied?: string }>;
 }) {
+  const tc = await getTranslations("common");
   const user = await currentUser();
   const t = await getTranslations("dashboard");
   const { denied } = await searchParams;
@@ -131,14 +132,14 @@ export default async function DashboardPage({
         <Table>
           <thead>
             <tr>
-              <Th>Fichier</Th>
-              <Th>Site</Th>
-              <Th>Déposé le</Th>
-              <Th>Statut</Th>
+              <Th>{tc("file")}</Th>
+              <Th>{tc("site")}</Th>
+              <Th>{t("sentOn")}</Th>
+              <Th>{tc("status")}</Th>
             </tr>
           </thead>
           <tbody>
-            {recent.length === 0 && <EmptyRow cols={4}>Aucun document pour l&apos;instant.</EmptyRow>}
+            {recent.length === 0 && <EmptyRow cols={4}>{t("noDocs")}</EmptyRow>}
             {recent.map((d) => (
               <tr key={d.id}>
                 <Td className="max-w-xs truncate">
@@ -150,7 +151,9 @@ export default async function DashboardPage({
                     d.filename
                   )}
                   {d.sheetDate && (
-                    <span className="ms-2 text-xs text-slate-400">sem. du {frDate(d.sheetDate)}</span>
+                    <span className="ms-2 text-xs text-slate-400">
+                      {tc("weekOf", { date: frDate(d.sheetDate) })}
+                    </span>
                   )}
                 </Td>
                 <Td>{d.site.name}</Td>

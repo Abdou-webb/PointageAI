@@ -77,6 +77,8 @@ const entryOrder: Prisma.TimesheetEntryOrderByWithRelationInput[] = [
   { rowIndex: "asc" },
   { workDate: "asc" },
   { createdAt: "asc" },
+  // départage fixe : sinon une ligne peut changer de place après une correction
+  { id: "asc" },
 ];
 
 /** Lignes d'un document et alertes légales des employés concernés, pour l'écran de validation. */

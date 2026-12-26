@@ -1,5 +1,7 @@
 import "server-only";
+import { getLocale } from "next-intl/server";
 import { ZodError } from "zod";
+import { errorText } from "./error-text";
 import { AccessDenied } from "./session";
 import { logger } from "./logger";
 
@@ -12,9 +14,11 @@ export async function runAction<T>(name: string, fn: () => Promise<T>): Promise<
   try {
     return { ok: true, data: await fn() };
   } catch (e) {
-    if (e instanceof AccessDenied || e instanceof BusinessError) return { ok: false, error: e.message };
-    if (e instanceof ZodError) return { ok: false, error: e.issues.map((i) => i.message).join(" ; ") };
+    const fail = async (message: string) =>
+      ({ ok: false, error: errorText(await getLocale(), message) }) as const;
+    if (e instanceof AccessDenied || e instanceof BusinessError) return fail(e.message);
+    if (e instanceof ZodError) return fail(e.issues.map((i) => i.message).join(" ; "));
     logger.error({ err: e, action: name }, "erreur dans une action");
-    return { ok: false, error: "Erreur inattendue, réessayez ou contactez l'administrateur." };
+    return fail("Erreur inattendue, réessayez ou contactez l'administrateur.");
   }
 }

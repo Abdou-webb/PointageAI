@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getLocale } from "next-intl/server";
 import { logEvent, prisma, recomputeFor, ruleConfigForSite, writeAudit } from "@pointage/db";
 import { normHeader, normMatricule, parseCsv } from "@pointage/excel";
 import { employeeCsvRowSchema, employeeInputSchema, type EmployeeInput } from "@pointage/shared";
 import { BusinessError, runAction } from "@/lib/action";
 import { requirePermission } from "@/lib/session";
+import { errorText } from "@/lib/error-text";
 
 // libellés acceptés dans l'en-tête du CSV -> champ
 const HEADERS: Record<string, string> = {
@@ -63,7 +65,7 @@ export async function importEmployees(formData: FormData) {
       if (!parsed.success) {
         report.errors.push({
           line: i + 2,
-          message: parsed.error.issues.map((x) => `${x.path.join(".")} : ${x.message}`).join(", "),
+          message: parsed.error.issues.map((x) => x.message).join(", "),
         });
         continue;
       }
@@ -104,6 +106,8 @@ export async function importEmployees(formData: FormData) {
       `${report.created} créés, ${report.updated} mis à jour, ${report.errors.length} erreurs`,
     );
     revalidatePath("/employees");
+    const locale = await getLocale();
+    report.errors = report.errors.map((e) => ({ ...e, message: errorText(locale, e.message) }));
     return report;
   });
 }

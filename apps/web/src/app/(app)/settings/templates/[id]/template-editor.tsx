@@ -2,27 +2,16 @@
 
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import { SCAN_FIELDS, weeklyStandardLayout, type ScanField, type ScanLayout } from "@pointage/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/form";
-import { cn } from "@/lib/utils";
+import { cn, dayNames } from "@/lib/utils";
 import { saveScanTemplate } from "../actions";
 
-const DAYS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"];
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const FIELD_LABEL: Record<ScanField, string> = {
-  matricule: "Matricule",
-  full_name: "Nom",
-  time_in: "Entrée",
-  time_out: "Sortie",
-  break: "Pause",
-  absence: "Absence",
-  overtime: "HS déclarées",
-  signature: "Signature",
-  ignore: "Ignorer",
-};
 
 interface Segment {
   field: ScanField;
@@ -53,6 +42,8 @@ export function TemplateEditor({
   name: string;
   initial: ScanLayout;
 }) {
+  const t = useTranslations("templates");
+  const days = dayNames(useLocale(), "short");
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [table, setTable] = useState(initial.table);
@@ -143,7 +134,7 @@ export function TemplateEditor({
   const nRows = headerRows + rowCount;
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <Card>
         <CardHeader>
           <div className="flex gap-1">
@@ -152,14 +143,14 @@ export function TemplateEditor({
               variant={mode === "table" ? "default" : "outline"}
               onClick={() => setMode("table")}
             >
-              Tracer le tableau
+              {t("draw")}
             </Button>
             <Button size="sm" variant={mode === "cut" ? "default" : "outline"} onClick={() => setMode("cut")}>
-              Découper les colonnes
+              {t("cut")}
             </Button>
           </div>
           <label className="cursor-pointer text-sm text-brand-600 hover:underline">
-            Image d&apos;une fiche exemple
+            {t("sample")}
             <input
               type="file"
               accept="image/*"
@@ -227,16 +218,13 @@ export function TemplateEditor({
                   className="absolute top-0 truncate px-0.5 text-[9px] font-medium text-brand-700"
                   style={{ left: `${cuts[i]! * 100}%`, width: `${(cuts[i + 1]! - cuts[i]!) * 100}%` }}
                 >
-                  {FIELD_LABEL[s.field].slice(0, 5)}
-                  {s.day != null ? ` ${DAYS[s.day] ?? s.day}` : ""}
+                  {t(`fields.${s.field}`).slice(0, 5)}
+                  {s.day != null ? ` ${days[s.day] ?? s.day}` : ""}
                 </span>
               ))}
             </div>
           </div>
-          <p className="mt-2 text-xs text-slate-500">
-            « Tracer » : glisser pour encadrer le tableau. « Découper » : cliquer dans le tableau pour ajouter
-            une séparation de colonne. La fiche imprimée depuis l&apos;application suit exactement ce tracé.
-          </p>
+          <p className="mt-2 text-xs text-slate-500">{t("drawHelp")}</p>
         </CardContent>
       </Card>
 
@@ -244,15 +232,11 @@ export function TemplateEditor({
         <Card>
           <CardContent className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
-              <Label>Nom du modèle</Label>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="ex. Fiche hebdo chantier"
-              />
+              <Label>{t("name")}</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("nameHint")} />
             </div>
             <div>
-              <Label>Lignes d&apos;en-tête</Label>
+              <Label>{t("headerRows")}</Label>
               <Input
                 type="number"
                 min={0}
@@ -262,7 +246,7 @@ export function TemplateEditor({
               />
             </div>
             <div>
-              <Label>Lignes employés</Label>
+              <Label>{t("employeeRows")}</Label>
               <Input
                 type="number"
                 min={1}
@@ -273,7 +257,7 @@ export function TemplateEditor({
             </div>
             <label className="col-span-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={nightShift} onChange={(e) => setNightShift(e.target.checked)} />
-              Fiche de poste de nuit (sortie le lendemain)
+              {t("night")}
             </label>
             <Button
               variant="outline"
@@ -286,14 +270,14 @@ export function TemplateEditor({
                 setCols(toEditor(std));
               }}
             >
-              Repartir de la fiche hebdo standard
+              {t("reset")}
             </Button>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Colonnes ({segments.length})</CardTitle>
+            <CardTitle>{t("columns", { n: segments.length })}</CardTitle>
           </CardHeader>
           <div className="max-h-[50vh] overflow-auto">
             <table className="w-full text-sm">
@@ -309,21 +293,21 @@ export function TemplateEditor({
                       >
                         {SCAN_FIELDS.map((f) => (
                           <option key={f} value={f}>
-                            {FIELD_LABEL[f]}
+                            {t(`fields.${f}`)}
                           </option>
                         ))}
                       </Select>
                     </td>
                     <td className="px-2 py-1">
                       <Select
-                        className="h-8 w-24"
+                        className="h-8 w-28"
                         value={s.day ?? ""}
                         onChange={(e) =>
                           setSeg(i, { day: e.target.value === "" ? null : Number(e.target.value) })
                         }
                       >
                         <option value="">—</option>
-                        {DAYS.map((d, j) => (
+                        {days.map((d, j) => (
                           <option key={j} value={j}>
                             {d}
                           </option>
@@ -335,7 +319,7 @@ export function TemplateEditor({
                         <Button
                           size="icon"
                           variant="ghost"
-                          aria-label="Fusionner avec la colonne précédente"
+                          aria-label={t("merge")}
                           onClick={() => removeCut(i)}
                         >
                           <Trash2 />
@@ -351,7 +335,7 @@ export function TemplateEditor({
 
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Button onClick={save} disabled={pending} className="w-full">
-          Enregistrer le modèle
+          {t("save")}
         </Button>
       </div>
     </div>

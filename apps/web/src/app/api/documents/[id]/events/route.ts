@@ -1,5 +1,7 @@
+import { getLocale } from "next-intl/server";
 import { prisma } from "@pointage/db";
 import { can, TERMINAL_STATUSES } from "@pointage/shared";
+import { errorText } from "@/lib/error-text";
 import { canSeeSite, sessionUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const doc = await prisma.document.findUnique({ where: { id }, select: { siteId: true } });
   if (!doc || !canSeeSite(user, doc.siteId)) return new Response("introuvable", { status: 404 });
 
+  const locale = await getLocale();
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -48,7 +51,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           last = key;
           controller.enqueue(
             encoder.encode(
-              `data: ${JSON.stringify({ documentId: id, status: d.status, message: d.error ?? undefined })}\n\n`,
+              `data: ${JSON.stringify({ documentId: id, status: d.status, message: d.error ? errorText(locale, d.error) : undefined })}\n\n`,
             ),
           );
         } else {

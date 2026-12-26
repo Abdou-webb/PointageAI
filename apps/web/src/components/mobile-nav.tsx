@@ -21,12 +21,14 @@ const isActive = (pathname: string, href: string) => pathname === href || pathna
 export function MobileNav({
   main,
   more,
+  titled,
   labels,
   user,
   children,
 }: {
   main: NavItem[];
-  more: NavItem[];
+  more: { title: string; items: NavItem[] }[];
+  titled: boolean;
   labels: { menu: string; close: string; navigation: string };
   user: { name: string; role: string };
   children: ReactNode;
@@ -37,7 +39,8 @@ export function MobileNav({
     panel.current?.close();
   }, [pathname]);
 
-  const inMore = pathname.startsWith("/account") || more.some((i) => isActive(pathname, i.href));
+  const inMore =
+    pathname.startsWith("/account") || more.some((g) => g.items.some((i) => isActive(pathname, i.href)));
   const slot =
     "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium [&_svg]:size-5";
 
@@ -92,9 +95,10 @@ export function MobileNav({
               <X className="size-5" />
             </button>
           </div>
-          {more.length > 0 && (
-            <ul className="mb-3 border-b border-white/10 pb-3">
-              {more.map((i) => (
+          {more.map((g) => (
+            <ul key={g.title} aria-label={g.title} className="mb-3 border-b border-white/10 pb-3">
+              {titled && <li className="px-3 pb-1 text-xs text-brand-300">{g.title}</li>}
+              {g.items.map((i) => (
                 <li key={i.href}>
                   <Link
                     href={i.href}
@@ -112,7 +116,7 @@ export function MobileNav({
                 </li>
               ))}
             </ul>
-          )}
+          ))}
           {children}
         </div>
       </dialog>

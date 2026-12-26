@@ -2,16 +2,17 @@
 
 import { Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { formatTime, parseTime } from "@pointage/shared";
 import type { RuleConfig } from "@pointage/rules";
+import { useAsk } from "@/components/ask";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/form";
-import { frDate } from "@/lib/utils";
+import { dayNames, frDate } from "@/lib/utils";
 import { addHoliday, deleteHoliday, saveRules, setSitePreset } from "./actions";
 
-const WEEKDAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const RATES = [25, 50, 100] as const;
 
 type FormValues = Omit<RuleConfig, "dayStart" | "nightStart" | "alerts"> & {
@@ -26,6 +27,9 @@ function Feedback({ msg }: { msg: { ok: boolean; text: string } | null }) {
 }
 
 export function RulesForm({ initial }: { initial: RuleConfig }) {
+  const t = useTranslations("rules");
+  const tc = useTranslations("common");
+  const weekdays = dayNames(useLocale(), "long", 0);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const { register, handleSubmit } = useForm<FormValues>({
@@ -41,8 +45,7 @@ export function RulesForm({ initial }: { initial: RuleConfig }) {
     start(async () => {
       const dayStart = parseTime(v.dayStart);
       const nightStart = parseTime(v.nightStart);
-      if (dayStart == null || nightStart == null)
-        return setMsg({ ok: false, text: "Heures de début jour / nuit invalides" });
+      if (dayStart == null || nightStart == null) return setMsg({ ok: false, text: t("badHours") });
       const res = await saveRules({
         ...v,
         weeklyLegalHours: Number(v.weeklyLegalHours),
@@ -63,11 +66,7 @@ export function RulesForm({ initial }: { initial: RuleConfig }) {
           annualOvertimeCap: v.alerts.annualOvertimeCap === "" ? null : Number(v.alerts.annualOvertimeCap),
         },
       });
-      setMsg(
-        res.ok
-          ? { ok: true, text: "Règles enregistrées. Elles s'appliquent aux prochains recalculs." }
-          : { ok: false, text: res.error },
-      );
+      setMsg(res.ok ? { ok: true, text: t("saved") } : { ok: false, text: res.error });
     });
 
   const rateSelect = (name: `rates.${keyof RuleConfig["rates"]}`) => (
@@ -83,30 +82,30 @@ export function RulesForm({ initial }: { initial: RuleConfig }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Durée du travail et majorations</CardTitle>
+        <CardTitle>{t("card")}</CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 gap-4">
           <div>
-            <Label>Durée légale (h / semaine)</Label>
+            <Label>{t("legal")}</Label>
             <Input type="number" step="0.5" {...register("weeklyLegalHours")} />
           </div>
           <div>
-            <Label>Diviseur taux horaire</Label>
+            <Label>{t("divisor")}</Label>
             <Input type="number" {...register("hourlyDivisor")} />
           </div>
           <div>
-            <Label>Début de la plage de jour</Label>
+            <Label>{t("dayStart")}</Label>
             <Input {...register("dayStart")} placeholder="06:00" />
           </div>
           <div>
-            <Label>Début de la plage de nuit</Label>
+            <Label>{t("nightStart")}</Label>
             <Input {...register("nightStart")} placeholder="21:00" />
           </div>
           <div>
-            <Label>Repos hebdomadaire</Label>
+            <Label>{t("rest")}</Label>
             <Select {...register("weeklyRestDay")}>
-              {WEEKDAYS.map((d, i) => (
+              {weekdays.map((d, i) => (
                 <option key={i} value={i}>
                   {d}
                 </option>
@@ -114,9 +113,9 @@ export function RulesForm({ initial }: { initial: RuleConfig }) {
             </Select>
           </div>
           <div>
-            <Label>La semaine commence le</Label>
+            <Label>{t("weekStart")}</Label>
             <Select {...register("weekStartsOn")}>
-              {WEEKDAYS.map((d, i) => (
+              {weekdays.map((d, i) => (
                 <option key={i} value={i}>
                   {d}
                 </option>
@@ -125,59 +124,56 @@ export function RulesForm({ initial }: { initial: RuleConfig }) {
           </div>
 
           <fieldset className="col-span-2 grid grid-cols-2 gap-4 rounded-md border border-slate-200 p-3">
-            <legend className="px-1 text-sm font-medium">Majoration des heures supplémentaires</legend>
+            <legend className="px-1 text-sm font-medium">{t("increase")}</legend>
             <div>
-              <Label>Jour ouvrable, de jour</Label>
+              <Label>{t("workDay")}</Label>
               {rateSelect("rates.dayWorkday")}
             </div>
             <div>
-              <Label>Jour ouvrable, de nuit</Label>
+              <Label>{t("workNight")}</Label>
               {rateSelect("rates.nightWorkday")}
             </div>
             <div>
-              <Label>Repos hebdo, de jour</Label>
+              <Label>{t("restDay")}</Label>
               {rateSelect("rates.dayRest")}
             </div>
             <div>
-              <Label>Repos hebdo, de nuit</Label>
+              <Label>{t("restNight")}</Label>
               {rateSelect("rates.nightRest")}
             </div>
             <div className="col-span-2">
-              <Label>Heures travaillées un jour férié</Label>
+              <Label>{t("holidayWork")}</Label>
               <Select {...register("holidayWork")}>
-                <option value="workday">Comme un jour ouvrable</option>
-                <option value="rest">Comme le repos hebdomadaire</option>
+                <option value="workday">{t("asWorkday")}</option>
+                <option value="rest">{t("asRest")}</option>
               </Select>
-              <p className="mt-1 text-xs text-amber-700">Point à confirmer avec le service paie.</p>
+              <p className="mt-1 text-xs text-amber-700">{t("toConfirm")}</p>
             </div>
           </fieldset>
 
           <fieldset className="col-span-2 grid grid-cols-3 gap-4 rounded-md border border-slate-200 p-3">
-            <legend className="px-1 text-sm font-medium">Alertes</legend>
+            <legend className="px-1 text-sm font-medium">{t("alerts")}</legend>
             <div>
-              <Label>Max h / jour</Label>
+              <Label>{t("maxDay")}</Label>
               <Input type="number" {...register("alerts.maxDailyHours")} />
             </div>
             <div>
-              <Label>Max h / semaine</Label>
+              <Label>{t("maxWeek")}</Label>
               <Input type="number" {...register("alerts.maxWeeklyHours")} />
             </div>
             <div>
-              <Label>Contingent HS / an</Label>
-              <Input type="number" placeholder="à fixer" {...register("alerts.annualOvertimeCap")} />
+              <Label>{t("yearCap")}</Label>
+              <Input type="number" placeholder={t("toSet")} {...register("alerts.annualOvertimeCap")} />
             </div>
           </fieldset>
 
           <div className="col-span-2 flex items-center gap-3">
             <Button type="submit" disabled={pending}>
-              Enregistrer
+              {tc("save")}
             </Button>
             <Feedback msg={msg} />
           </div>
-          <p className="col-span-2 text-xs text-slate-500">
-            Valeurs par défaut : Code du travail, art. 184 (44 h) et 201 (+25 / +50 / +100 %). Une convention
-            plus favorable peut être saisie ici.
-          </p>
+          <p className="col-span-2 text-xs text-slate-500">{t("defaults")}</p>
         </form>
       </CardContent>
     </Card>
@@ -189,11 +185,12 @@ export function SitePresets({
 }: {
   sites: { id: string; name: string; preset: "NON_AGRICOLE" | "AGRICOLE" }[];
 }) {
+  const t = useTranslations("rules");
   const [pending, start] = useTransition();
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Régime par site</CardTitle>
+        <CardTitle>{t("bySite")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {sites.map((s) => (
@@ -209,8 +206,8 @@ export function SitePresets({
                 )
               }
             >
-              <option value="NON_AGRICOLE">Non agricole (44 h, nuit 21 h – 6 h)</option>
-              <option value="AGRICOLE">Agricole (48 h, nuit 20 h – 5 h)</option>
+              <option value="NON_AGRICOLE">{t("nonAgri")}</option>
+              <option value="AGRICOLE">{t("agri")}</option>
             </Select>
           </div>
         ))}
@@ -224,15 +221,31 @@ export function HolidaysEditor({
 }: {
   holidays: { date: string; label: string; kind: "NATIONAL" | "RELIGIEUX" }[];
 }) {
+  const t = useTranslations("rules");
+  const tc = useTranslations("common");
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const ask = useAsk();
   const [form, setForm] = useState({ date: "", label: "", kind: "NATIONAL" as "NATIONAL" | "RELIGIEUX" });
+
+  const remove = async (h: { date: string; label: string }) => {
+    const question = {
+      title: t("deleteTitle", { name: h.label }),
+      text: t("deleteText"),
+      action: tc("delete"),
+    };
+    if ((await ask({ ...question, danger: true })) == null) return;
+    start(async () => {
+      const res = await deleteHoliday(h.date);
+      setMsg(res.ok ? null : { ok: false, text: res.error });
+    });
+  };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Jours fériés</CardTitle>
-        <span className="text-xs text-slate-500">dates religieuses à ajuster chaque année</span>
+        <CardTitle>{t("holidays")}</CardTitle>
+        <span className="text-xs text-slate-500">{t("holidaysHelp")}</span>
       </CardHeader>
       <CardContent>
         <form
@@ -254,7 +267,7 @@ export function HolidaysEditor({
           />
           <Input
             required
-            placeholder="Libellé"
+            placeholder={t("label")}
             value={form.label}
             onChange={(e) => setForm({ ...form, label: e.target.value })}
           />
@@ -262,11 +275,11 @@ export function HolidaysEditor({
             value={form.kind}
             onChange={(e) => setForm({ ...form, kind: e.target.value as "NATIONAL" | "RELIGIEUX" })}
           >
-            <option value="NATIONAL">National</option>
-            <option value="RELIGIEUX">Religieux</option>
+            <option value="NATIONAL">{t("national")}</option>
+            <option value="RELIGIEUX">{t("religious")}</option>
           </Select>
           <Button type="submit" disabled={pending}>
-            Ajouter
+            {tc("add")}
           </Button>
         </form>
         <Feedback msg={msg} />
@@ -276,14 +289,14 @@ export function HolidaysEditor({
               <span className="w-24 tabular text-slate-600">{frDate(h.date)}</span>
               <span className="flex-1">{h.label}</span>
               <span className="text-xs text-slate-400">
-                {h.kind === "RELIGIEUX" ? "religieux" : "national"}
+                {t(h.kind === "RELIGIEUX" ? "religious" : "national")}
               </span>
               <Button
                 size="icon"
                 variant="ghost"
-                aria-label="Supprimer"
+                aria-label={tc("delete")}
                 disabled={pending}
-                onClick={() => start(async () => void (await deleteHoliday(h.date)))}
+                onClick={() => remove(h)}
               >
                 <Trash2 />
               </Button>

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import QRCode from "qrcode";
 import { prisma } from "@pointage/db";
 import { qrPayload, scanLayoutSchema, type ScanColumn } from "@pointage/shared";
@@ -34,6 +35,7 @@ export default async function PrintTemplatePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ site?: string; week?: string }>;
 }) {
+  const t = await getTranslations("print");
   const user = await currentUser();
   const { id } = await params;
   const sp = await searchParams;
@@ -80,17 +82,18 @@ export default async function PrintTemplatePage({
         <form className="flex flex-wrap items-center gap-2">
           {site && <input type="hidden" name="site" value={site.id} />}
           <label>
-            Semaine du{" "}
+            {t("week")}{" "}
             <input type="date" name="week" defaultValue={week} className="rounded border px-2 py-1" />
           </label>
-          <button className="rounded border px-3 py-1">Appliquer</button>
+          <button className="rounded border px-3 py-1">{t("apply")}</button>
         </form>
-        <PrintButton />
-        <span className="text-slate-500">Imprimer à 100 % (sans « ajuster à la page »).</span>
+        <PrintButton label={t("print")} />
+        <span className="text-slate-500">{t("scale")}</span>
       </div>
 
       {chunks.map((rows, sheetIdx) => (
-        <div key={sheetIdx} className="sheet">
+        // la feuille reste en français et de gauche à droite : l'OCR attend ce tracé
+        <div key={sheetIdx} className="sheet" dir="ltr">
           <div
             style={{
               position: "absolute",

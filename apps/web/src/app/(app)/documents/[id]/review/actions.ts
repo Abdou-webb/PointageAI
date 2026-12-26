@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getLocale } from "next-intl/server";
 import {
   closedOn,
   closedPeriodsFor,
@@ -18,6 +19,7 @@ import { assertDayOpen, assertPeriodOpenForDocument } from "@/lib/guards";
 import { enqueueDocument } from "@/lib/queue";
 import { requirePermission } from "@/lib/session";
 import { frDate } from "@/lib/utils";
+import { errorText } from "@/lib/error-text";
 
 // champ éditable -> clé dans field_confidence
 const CONF_KEY: Record<EntryPatch["field"], string> = {
@@ -199,7 +201,11 @@ export async function validateEntries(documentId: string, ids: string[] | null) 
         });
         await recomputeFor(tx, ok);
         await refreshDocumentStatus(tx, documentId);
-        return { validated: ok.length, problems };
+        const locale = await getLocale();
+        return {
+          validated: ok.length,
+          problems: problems.map((p) => ({ ...p, message: errorText(locale, p.message) })),
+        };
       },
       { timeout: 30_000 },
     );

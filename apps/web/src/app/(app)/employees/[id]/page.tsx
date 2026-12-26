@@ -1,21 +1,19 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import { holidaySet, prisma, ruleConfigForSite } from "@pointage/db";
 import { addDays, formatTime, mondayOf } from "@pointage/shared";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, PageHeader } from "@/components/ui/card";
 import { EmptyRow, Table, Td, Th } from "@/components/ui/table";
 import { currentUser } from "@/lib/session";
-import { cn, frDate, hours, isoDay, today } from "@/lib/utils";
+import { cn, dayNames, frDate, hours, isoDay, monthName, today } from "@/lib/utils";
 import { EmployeeForm } from "../employee-form";
 
 export const metadata = { title: "Fiche employé" };
 
-const DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`);
-const monthName = (month: string, opts: Intl.DateTimeFormatOptions = { month: "long" }) =>
-  utc(`${month}-01`).toLocaleDateString("fr-FR", { timeZone: "UTC", ...opts });
 const shiftMonth = (month: string, n: number) => {
   const d = utc(`${month}-01`);
   d.setUTCMonth(d.getUTCMonth() + n);
@@ -29,6 +27,9 @@ export default async function EmployeePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ month?: string }>;
 }) {
+  const t = await getTranslations("employees");
+  const tc = await getTranslations("common");
+  const locale = await getLocale();
   await currentUser();
   const { id } = await params;
   const { month: asked } = await searchParams;
@@ -93,10 +94,10 @@ export default async function EmployeePage({
     <>
       <PageHeader
         title={employee.fullName}
-        description={`${employee.matricule} · ${employee.site.name}${employee.active ? "" : " · inactif"}`}
+        description={`${employee.matricule} · ${employee.site.name}${employee.active ? "" : ` · ${t("inactive")}`}`}
       >
         <Link href="/employees" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Tous les employés
+          {t("all")}
         </Link>
       </PageHeader>
 
@@ -104,18 +105,18 @@ export default async function EmployeePage({
         <Card>
           <CardHeader>
             <CardTitle className="first-letter:uppercase">
-              {monthName(month, { month: "long", year: "numeric" })}
+              {monthName(month, locale, { year: "numeric" })}
             </CardTitle>
             <div className="flex gap-1">
               <Link
-                aria-label="Mois précédent"
+                aria-label={t("previousMonth")}
                 href={{ query: { month: shiftMonth(month, -1) } }}
                 className={buttonVariants({ variant: "ghost", size: "icon" })}
               >
                 <ChevronLeft className="rtl:rotate-180" />
               </Link>
               <Link
-                aria-label="Mois suivant"
+                aria-label={t("nextMonth")}
                 href={{ query: { month: shiftMonth(month, 1) } }}
                 className={buttonVariants({ variant: "ghost", size: "icon" })}
               >
@@ -125,7 +126,7 @@ export default async function EmployeePage({
           </CardHeader>
           <CardContent className="p-2 sm:p-4">
             <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-500">
-              {DAYS.map((d) => (
+              {dayNames(locale, "short").map((d) => (
                 <span key={d}>{d}</span>
               ))}
             </div>
@@ -143,7 +144,7 @@ export default async function EmployeePage({
                   >
                     <span className="tabular text-slate-400">
                       {Number(d.slice(8))}
-                      {holidays.has(d) && <span className="max-sm:sr-only"> férié</span>}
+                      {holidays.has(d) && <span className="max-sm:sr-only"> {t("holiday")}</span>}
                     </span>
                     {mine.map((r) => (
                       <Link
@@ -152,7 +153,7 @@ export default async function EmployeePage({
                         title={[
                           r.timeIn != null && `${formatTime(r.timeIn)}–${formatTime(r.timeOut)}`,
                           r.absence && (codeLabel.get(r.absence) ?? r.absence),
-                          r.pending && "à valider",
+                          r.pending && tc("toReview"),
                         ]
                           .filter(Boolean)
                           .join(", ")}
@@ -174,13 +175,14 @@ export default async function EmployeePage({
             </ol>
             <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-slate-500">
               <span>
-                <span className="me-1 inline-block size-2.5 rounded-sm bg-emerald-200" /> heures validées
+                <span className="me-1 inline-block size-2.5 rounded-sm bg-emerald-200" />{" "}
+                {t("validatedHours")}
               </span>
               <span>
-                <span className="me-1 inline-block size-2.5 rounded-sm bg-amber-200" /> à valider
+                <span className="me-1 inline-block size-2.5 rounded-sm bg-amber-200" /> {tc("toReview")}
               </span>
               <span>
-                <span className="me-1 inline-block size-2.5 rounded-sm bg-violet-200" /> absence
+                <span className="me-1 inline-block size-2.5 rounded-sm bg-violet-200" /> {tc("absence")}
               </span>
             </p>
           </CardContent>
@@ -188,7 +190,7 @@ export default async function EmployeePage({
 
         <Card>
           <CardHeader>
-            <CardTitle>Informations</CardTitle>
+            <CardTitle>{t("info")}</CardTitle>
           </CardHeader>
           <CardContent>
             <EmployeeForm
@@ -211,31 +213,31 @@ export default async function EmployeePage({
 
       <Card className="mt-4">
         <CardHeader className="flex-wrap">
-          <CardTitle>Cumuls {year}</CardTitle>
+          <CardTitle>{t("totals", { year })}</CardTitle>
           <span
             className={cn(
               "text-sm",
               cap && yearOvertime > cap ? "font-medium text-red-700" : "text-slate-500",
             )}
           >
-            {hours(yearOvertime, false)} h supplémentaires{cap ? ` sur ${cap} h de contingent` : ""}
+            {t(cap ? "overtimeCap" : "overtime", { h: hours(yearOvertime, false), cap: cap ?? 0 })}
           </span>
         </CardHeader>
         <Table>
           <thead>
             <tr>
-              <Th>Mois</Th>
-              <Th>Jours</Th>
-              <Th>HN</Th>
-              <Th>HS 25 %</Th>
-              <Th>HS 50 %</Th>
-              <Th>HS 100 %</Th>
-              <Th>Absences</Th>
-              <Th>À valider</Th>
+              <Th>{tc("month")}</Th>
+              <Th>{tc("days")}</Th>
+              <Th>{tc("normalHours")}</Th>
+              <Th>{tc("ot25")}</Th>
+              <Th>{tc("ot50")}</Th>
+              <Th>{tc("ot100")}</Th>
+              <Th>{tc("absences")}</Th>
+              <Th>{tc("toReview")}</Th>
             </tr>
           </thead>
           <tbody>
-            {months.length === 0 && <EmptyRow cols={8}>Aucun pointage en {year}.</EmptyRow>}
+            {months.length === 0 && <EmptyRow cols={8}>{t("noneYear", { year })}</EmptyRow>}
             {[...months, ...(months.length > 1 ? [null] : [])].map((m) => {
               const s = m ? sum(rows.filter((r) => r.day.startsWith(m))) : total;
               return (
@@ -246,10 +248,10 @@ export default async function EmployeePage({
                         className="text-brand-600 first-letter:uppercase hover:underline"
                         href={{ query: { month: m } }}
                       >
-                        {monthName(m)}
+                        {monthName(m, locale)}
                       </Link>
                     ) : (
-                      "Total"
+                      tc("total")
                     )}
                   </Td>
                   <Td className="tabular">{s.days}</Td>
@@ -267,10 +269,7 @@ export default async function EmployeePage({
           </tbody>
         </Table>
       </Card>
-      <p className="mt-3 text-xs text-slate-500">
-        Les lignes à valider sont comprises dans les cumuls, les lignes rejetées ne le sont pas. Dernière mise
-        à jour de la fiche : {frDate(employee.updatedAt)}.
-      </p>
+      <p className="mt-3 text-xs text-slate-500">{t("totalsHelp", { date: frDate(employee.updatedAt) })}</p>
     </>
   );
 }

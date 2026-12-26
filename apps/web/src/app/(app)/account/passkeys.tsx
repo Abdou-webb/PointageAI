@@ -3,8 +3,11 @@
 import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
 import { Fingerprint, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useAsk } from "@/components/ask";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/form";
+import { frDate } from "@/lib/utils";
 import { addPasskey, passkeyRegistration, removePasskey } from "./actions";
 
 export interface PasskeyRow {
@@ -15,19 +18,20 @@ export interface PasskeyRow {
 }
 
 /** Nom proposé d'après le navigateur ; l'utilisateur peut le changer. */
-function guessDevice() {
+function guessDevice(t: (key: string) => string) {
   const ua = navigator.userAgent;
   if (/iPhone/.test(ua)) return "iPhone";
   if (/iPad/.test(ua)) return "iPad";
-  if (/Android/.test(ua)) return "Téléphone Android";
+  if (/Android/.test(ua)) return t("android");
   if (/Mac/.test(ua)) return "Mac";
-  if (/Windows/.test(ua)) return "PC Windows";
-  return "Appareil";
+  if (/Windows/.test(ua)) return t("pc");
+  return t("device");
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString("fr-MA", { dateStyle: "medium" });
-
 export function Passkeys({ rows, explain }: { rows: PasskeyRow[]; explain: string }) {
+  const t = useTranslations("account");
+  const locale = useLocale();
+  const ask = useAsk();
   const [supported, setSupported] = useState(true);
   const [name, setName] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -35,8 +39,8 @@ export function Passkeys({ rows, explain }: { rows: PasskeyRow[]; explain: strin
 
   useEffect(() => {
     setSupported(browserSupportsWebAuthn());
-    setName(guessDevice());
-  }, []);
+    setName(guessDevice(t));
+  }, [t]);
 
   const add = () =>
     start(async () => {
@@ -50,19 +54,26 @@ export function Passkeys({ rows, explain }: { rows: PasskeyRow[]; explain: strin
         const already = e instanceof Error && e.name === "InvalidStateError";
         return setMessage({
           ok: false,
-          text: already ? "Cet appareil est déjà enregistré." : "Enregistrement annulé.",
+          text: already ? t("already") : t("cancelled"),
         });
       }
       const res = await addPasskey(response, name);
-      setMessage(res.ok ? { ok: true, text: "Appareil enregistré." } : { ok: false, text: res.error });
+      setMessage(res.ok ? { ok: true, text: t("added") } : { ok: false, text: res.error });
     });
 
-  const remove = (row: PasskeyRow) =>
+  const remove = async (row: PasskeyRow) => {
+    const question = {
+      title: t("removeTitle", { name: row.name }),
+      text: t("removeText"),
+      action: t("remove"),
+    };
+    if ((await ask({ ...question, danger: true })) == null) return;
     start(async () => {
-      if (!confirm(`Retirer « ${row.name} » ?`)) return;
       const res = await removePasskey(row.id);
-      setMessage(res.ok ? { ok: true, text: "Appareil retiré." } : { ok: false, text: res.error });
+      setMessage(res.ok ? { ok: true, text: t("removed") } : { ok: false, text: res.error });
     });
+  };
+  const day = (iso: string) => frDate(new Date(iso), { month: "short" }, locale);
 
   return (
     <div className="space-y-5">
@@ -76,15 +87,15 @@ export function Passkeys({ rows, explain }: { rows: PasskeyRow[]; explain: strin
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-slate-800">{r.name}</p>
                 <p className="text-xs text-slate-500">
-                  Ajouté le {day(r.createdAt)}
-                  {r.lastUsedAt ? ` · dernière utilisation le ${day(r.lastUsedAt)}` : " · jamais utilisé"}
+                  {t("addedOn", { date: day(r.createdAt) })} ·{" "}
+                  {r.lastUsedAt ? t("lastUsed", { date: day(r.lastUsedAt) }) : t("neverUsed")}
                 </p>
               </div>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={`Retirer ${r.name}`}
+                aria-label={t("removeName", { name: r.name })}
                 disabled={pending}
                 onClick={() => remove(r)}
               >
@@ -98,19 +109,16 @@ export function Passkeys({ rows, explain }: { rows: PasskeyRow[]; explain: strin
       {supported ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <Label htmlFor="device">Nom de l&apos;appareil</Label>
+            <Label htmlFor="device">{t("deviceName")}</Label>
             <Input id="device" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
           </div>
           <Button type="button" onClick={add} disabled={pending || !name.trim()}>
             <Fingerprint />
-            Enregistrer cet appareil
+            {t("register")}
           </Button>
         </div>
       ) : (
-        <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          Ce navigateur ne permet pas d&apos;enregistrer une clé d&apos;accès. Ouvrez l&apos;application en
-          HTTPS sur votre téléphone (Safari sur iPhone, Chrome sur Android).
-        </p>
+        <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">{t("unsupported")}</p>
       )}
 
       {message && (

@@ -2,6 +2,7 @@
 
 import { Send, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
 import type { ResultBlock } from "@/lib/assistant/tools";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,22 +17,18 @@ interface Message {
   error?: boolean;
 }
 
-const SUGGESTIONS = [
-  "Qui est en congé cette semaine ?",
-  "L'employé S3001 est-il actif ? Quelle est sa situation aujourd'hui ?",
-  "Analyse la productivité de novembre 2026 par employé.",
-  "Classe les employés par heures supplémentaires sur le mois dernier.",
-  "Quels employés ont le plus d'absences en novembre ?",
-];
+const SUGGESTIONS = ["s1", "s2", "s3", "s4", "s5"];
 
 function Block({ block }: { block: ResultBlock }) {
+  const tc = useTranslations("common");
+  const t = useTranslations("assistant");
   return (
     <Card className="mt-3">
       <CardHeader className="py-2.5">
         <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-500">
           {block.title}
         </CardTitle>
-        <span className="text-xs text-slate-400">{block.rows.length} ligne(s)</span>
+        <span className="text-xs text-slate-400">{tc("lineCount", { n: block.rows.length })}</span>
       </CardHeader>
       <Table>
         <thead>
@@ -42,7 +39,7 @@ function Block({ block }: { block: ResultBlock }) {
           </tr>
         </thead>
         <tbody>
-          {block.rows.length === 0 && <EmptyRow cols={block.columns.length}>Aucun résultat.</EmptyRow>}
+          {block.rows.length === 0 && <EmptyRow cols={block.columns.length}>{t("noResult")}</EmptyRow>}
           {block.rows.map((r, i) => (
             <tr key={i}>
               {block.columns.map((c) => (
@@ -60,6 +57,7 @@ function Block({ block }: { block: ResultBlock }) {
 }
 
 export function AssistantChat({ provider }: { provider: string }) {
+  const t = useTranslations("assistant");
   const [messages, setMessages] = useState<Message[]>([]);
   const [question, setQuestion] = useState("");
   const [pending, start] = useTransition();
@@ -91,14 +89,12 @@ export function AssistantChat({ provider }: { provider: string }) {
     <div className="flex max-w-5xl flex-col gap-4">
       <p className="flex items-start gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-600" />
-        Le modèle est hébergé par {provider}. Avant l&apos;envoi, les noms sont remplacés par les matricules ;
-        CIN, CNSS et salaires ne sont jamais transmis. Les chiffres viennent de la base, pas du modèle. Chaque
-        question est inscrite au journal d&apos;audit.
+        {t("privacy", { provider })}
       </p>
 
       {messages.length === 0 && (
         <div className="flex flex-wrap gap-2">
-          {SUGGESTIONS.map((s) => (
+          {SUGGESTIONS.map((k) => t(k)).map((s) => (
             <button
               key={s}
               type="button"
@@ -136,7 +132,7 @@ export function AssistantChat({ provider }: { provider: string }) {
         {pending && (
           <div className="flex items-center gap-2 text-sm text-slate-500">
             <span className="size-2 animate-pulse rounded-full bg-brand-500" />
-            Analyse en cours…
+            {t("running")}
           </div>
         )}
         <div ref={endRef} />
@@ -160,12 +156,12 @@ export function AssistantChat({ provider }: { provider: string }) {
           }}
           rows={2}
           maxLength={500}
-          placeholder="Ex. : Karim Benani est-il en congé ? Productivité du chantier Anfa en novembre ?"
+          placeholder={t("placeholder")}
           className="min-h-11 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm focus:outline-none"
-          aria-label="Question"
+          aria-label={t("question")}
         />
         <Button type="submit" disabled={pending || question.trim().length < 2}>
-          <Send /> Envoyer
+          <Send /> {t("send")}
         </Button>
       </form>
     </div>

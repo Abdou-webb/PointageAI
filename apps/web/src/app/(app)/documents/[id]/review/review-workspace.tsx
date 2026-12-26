@@ -3,7 +3,6 @@
 import { useMutation } from "@tanstack/react-query";
 import {
   createColumnHelper,
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type RowSelectionState,
@@ -21,9 +20,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { EntryPatch } from "@pointage/shared";
+import { useAsk } from "@/components/ask";
 import { ConfidenceBadge, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { alertText } from "@/lib/alert-text";
@@ -82,11 +82,23 @@ function fieldConfidence(row: EntryRow, f: Field): number | null {
   return vals.length ? Math.min(...vals) : null;
 }
 
+/**
+ * À la place de flexRender, qui monte chaque cellule comme un composant : les colonnes étant
+ * recréées à chaque rendu, le champ serait remplacé dès le clic et la frappe perdue.
+ */
+function render<C>(content: ((ctx: C) => ReactNode) | string | undefined, ctx: C): ReactNode {
+  return typeof content === "function" ? content(ctx) : content;
+}
+
 const key = (id: string, f: Field) => `${id}:${f}`;
 
 export function ReviewWorkspace(props: Props) {
+  const tc = useTranslations("common");
   const { documentId, pages, employees, absenceCodes, threshold, editable } = props;
   const t = useTranslations("review");
+  const ta = useTranslations("alerts");
+  const locale = useLocale();
+  const ask = useAsk();
   const router = useRouter();
   const [{ rows, alerts }, setState] = useState(props.initial);
   const [active, setActive] = useState<{ id: string; field: Field } | null>(null);
@@ -128,7 +140,10 @@ export function ReviewWorkspace(props: Props) {
       setProblems(Object.fromEntries(res.data.problems.map((p) => [p.id, p])));
       setMessage({
         tone: res.data.problems.length ? "error" : "ok",
-        text: `${res.data.validated} ligne(s) validée(s)${res.data.problems.length ? `, ${res.data.problems.length} à corriger` : ""}.`,
+        text: t(res.data.problems.length ? "validatedSome" : "validatedCount", {
+          n: res.data.validated,
+          problems: res.data.problems.length,
+        }),
       });
     },
   });
@@ -147,14 +162,14 @@ export function ReviewWorkspace(props: Props) {
   const reprocess = useMutation({
     mutationFn: () => reprocessDocument(documentId),
     onSuccess: (res) =>
-      setMessage(res.ok ? { tone: "ok", text: "Retraitement lancé." } : { tone: "error", text: res.error }),
+      setMessage(res.ok ? { tone: "ok", text: t("rereadOk") } : { tone: "error", text: res.error }),
   });
 
   const refuse = useMutation({
     mutationFn: (reason: string) => rejectDocument(documentId, reason),
     onSuccess: (res) => {
       if (!res.ok) return setMessage({ tone: "error", text: res.error });
-      setMessage({ tone: "ok", text: "Fiche refusée. Le pointeur voit le motif dans « Mes fiches »." });
+      setMessage({ tone: "ok", text: t("refusedOk") });
       router.refresh();
     },
   });
@@ -220,10 +235,18 @@ export function ReviewWorkspace(props: Props) {
 
   const cellClass = (row: EntryRow, f: Field) =>
     cn(
-      "h-8 w-full rounded border border-transparent bg-transparent px-1.5 text-sm tabular hover:border-slate-300 focus:border-brand-500 focus:bg-white focus:outline-none disabled:text-slate-700",
+      "h-8 w-full rounded border border-transparent bg-transparent px-1.5 text-sm tabular max-md:text-end hover:border-slate-300 focus:border-brand-500 focus:bg-white focus:outline-none disabled:text-slate-700",
       isDoubt(row, f) && "cell-doubt",
       active?.id === row.id && active.field === f && "cell-active",
     );
+
+  const fieldLabel: Record<Field, string> = {
+    employee: tc("employee"),
+    timeIn: t("in"),
+    timeOut: t("out"),
+    breakMinutes: t("break"),
+    absenceCode: t("absence"),
+  };
 
   const col = createColumnHelper<EntryRow>();
   // recréées à chaque rendu : au plus quelques dizaines de lignes, inutile de mémoïser
@@ -233,7 +256,7 @@ export function ReviewWorkspace(props: Props) {
       header: ({ table }) => (
         <input
           type="checkbox"
-          aria-label="Tout sélectionner"
+          aria-label={t("selectAll")}
           checked={table.getIsAllRowsSelected()}
           onChange={table.getToggleAllRowsSelectedHandler()}
         />
@@ -241,14 +264,14 @@ export function ReviewWorkspace(props: Props) {
       cell: ({ row }) => (
         <input
           type="checkbox"
-          aria-label="Sélectionner"
+          aria-label={t("select")}
           checked={row.getIsSelected()}
           onChange={row.getToggleSelectedHandler()}
         />
       ),
     }),
     col.accessor("employeeId", {
-      header: "Employé",
+      header: tc("employee"),
       cell: ({ row: { original: r, index } }) => (
         <div className="min-w-48">
           <select
@@ -268,21 +291,21 @@ export function ReviewWorkspace(props: Props) {
             ))}
           </select>
           {(r.rawMatricule || r.rawName) && (
-            <p className="truncate px-1.5 text-[11px] text-slate-400" title="Lu sur la fiche">
-              lu : {[r.rawMatricule, r.rawName].filter(Boolean).join(" · ")}
+            <p className="truncate px-1.5 text-[11px] text-slate-400" title={t("readAs")}>
+              {t("readValue", { value: [r.rawMatricule, r.rawName].filter(Boolean).join(" · ") })}
             </p>
           )}
         </div>
       ),
     }),
     col.accessor("workDate", {
-      header: "Date",
+      header: tc("date"),
       cell: ({ getValue, row: { original: r } }) => (
         <div className="whitespace-nowrap tabular">
-          {frDate(getValue(), { weekday: "short", day: "2-digit", month: "2-digit", year: undefined })}
+          {frDate(getValue(), { weekday: "short", year: undefined }, locale)}
           {r.closedPeriod && (
-            <p className="text-[11px] text-amber-700" title="Ce jour appartient à une période verrouillée">
-              {r.closedPeriod}, close
+            <p className="text-[11px] text-amber-700" title={t("closedDay")}>
+              {t("closedTag", { label: r.closedPeriod })}
             </p>
           )}
         </div>
@@ -367,7 +390,7 @@ export function ReviewWorkspace(props: Props) {
     }),
     col.display({
       id: "ot",
-      header: "HS 25/50/100",
+      header: t("overtimeCols"),
       cell: ({ row: { original: r } }) => (
         <span className="whitespace-nowrap text-xs tabular text-slate-600">
           {[r.overtime25, r.overtime50, r.overtime100].map((v) => hours(v) || "·").join(" / ")}
@@ -375,12 +398,12 @@ export function ReviewWorkspace(props: Props) {
       ),
     }),
     col.accessor("confidence", {
-      header: "Conf.",
+      header: t("conf"),
       cell: ({ row: { original: r } }) => (
         <span className="flex items-center gap-1">
           <ConfidenceBadge value={r.confidence} threshold={threshold} />
           {r.fieldConfidence.signature === 0 && props.source === "SCAN" && (
-            <span title="Pas de signature détectée">
+            <span title={t("noSignature")}>
               <PenOff className="size-3.5 text-slate-400" />
             </span>
           )}
@@ -388,7 +411,7 @@ export function ReviewWorkspace(props: Props) {
       ),
     }),
     col.accessor("status", {
-      header: "Statut",
+      header: tc("status"),
       cell: ({ row: { original: r } }) => <StatusBadge status={r.status} />,
     }),
   ];
@@ -433,9 +456,9 @@ export function ReviewWorkspace(props: Props) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-slate-600">
-          {rows.length} ligne(s) · {toReview} à valider ·{" "}
+          {t("summary", { n: rows.length, pending: toReview })}{" "}
           <span className={doubtCount ? "font-medium text-amber-700" : ""}>
-            {doubtCount} champ(s) {t("doubtful")}
+            {t("doubts", { n: doubtCount })}
           </span>
         </span>
         <div className="ms-auto flex flex-wrap gap-2">
@@ -463,8 +486,14 @@ export function ReviewWorkspace(props: Props) {
                 size="sm"
                 variant="outline"
                 disabled={!selectedIds.length}
-                onClick={() => {
-                  const reason = window.prompt("Motif du rejet ?");
+                onClick={async () => {
+                  const reason = await ask({
+                    title: t("rejectTitle", { n: selectedIds.length }),
+                    text: t("rejectText"),
+                    action: t("reject"),
+                    danger: true,
+                    reason: { label: t("reason"), min: 3 },
+                  });
                   if (reason) reject.mutate({ ids: selectedIds, reason });
                 }}
               >
@@ -492,14 +521,18 @@ export function ReviewWorkspace(props: Props) {
               size="sm"
               variant="outline"
               disabled={refuse.isPending}
-              onClick={() => {
-                const reason = window.prompt(
-                  "Pourquoi refuser toute la fiche ? Le pointeur verra ce motif (ex. : photo floue, à reprendre).",
-                );
+              onClick={async () => {
+                const reason = await ask({
+                  title: t("refuseTitle"),
+                  text: t("refuseText"),
+                  action: t("refuse"),
+                  danger: true,
+                  reason: { label: t("refuseReason"), min: 3 },
+                });
                 if (reason) refuse.mutate(reason);
               }}
             >
-              <Ban /> Refuser la fiche
+              <Ban /> {t("refuse")}
             </Button>
           )}
           {props.canReprocess && (
@@ -507,13 +540,12 @@ export function ReviewWorkspace(props: Props) {
               size="sm"
               variant="ghost"
               disabled={reprocess.isPending}
-              onClick={() =>
-                window.confirm(
-                  "Relancer la lecture OCR ? Les lignes non validées seront recréées, celles ajoutées à la main sont à ressaisir.",
-                ) && reprocess.mutate()
-              }
+              onClick={async () => {
+                const question = { title: t("rereadTitle"), text: t("rereadText"), action: t("reread") };
+                if ((await ask(question)) != null) reprocess.mutate();
+              }}
             >
-              <RefreshCw /> Relire
+              <RefreshCw /> {t("reread")}
             </Button>
           )}
         </div>
@@ -533,19 +565,18 @@ export function ReviewWorkspace(props: Props) {
       {lateCount > 0 && (
         <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          {lateCount} ligne(s) tombent dans une période déjà clôturée et ne seront pas payées en l&apos;état.
-          Faites rouvrir la période, ou rejetez ces lignes si ces jours sont déjà sur une autre fiche.
+          {t("late", { n: lateCount })}
         </p>
       )}
       {alerts.length > 0 && (
         <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <p className="flex items-center gap-2 font-medium">
-            <AlertTriangle className="size-4 shrink-0" /> {alerts.length} dépassement(s) des plafonds légaux
+            <AlertTriangle className="size-4 shrink-0" /> {t("alerts", { n: alerts.length })}
           </p>
           <ul className="mt-1 max-h-32 list-disc overflow-auto ps-10 text-xs">
             {alerts.map((a) => (
               <li key={`${a.employeeId}-${a.kind}-${a.when}`}>
-                {a.matricule} · {a.fullName} : {alertText(a)}
+                {a.matricule} · {a.fullName} : {alertText(ta, a)}
               </li>
             ))}
           </ul>
@@ -567,11 +598,7 @@ export function ReviewWorkspace(props: Props) {
                     p. {p.page}
                   </Button>
                 ))}
-              {!current.gridDetected && (
-                <span className="text-xs text-amber-700">
-                  Grille non détectée : positions estimées d&apos;après le modèle
-                </span>
-              )}
+              {!current.gridDetected && <span className="text-xs text-amber-700">{t("noGrid")}</span>}
               <div className="ms-auto flex gap-1">
                 <Button
                   size="icon"
@@ -598,7 +625,7 @@ export function ReviewWorkspace(props: Props) {
               <div className="relative" style={{ width: `${zoom * 100}%` }}>
                 <img
                   src={`/api/documents/${documentId}/file?preview=${page}`}
-                  alt={`Page ${page}`}
+                  alt={t("page", { n: page })}
                   className="block w-full select-none"
                   draggable={false}
                 />
@@ -610,7 +637,7 @@ export function ReviewWorkspace(props: Props) {
                       key={`${id}-${k}`}
                       data-box={`${id}:${field}`}
                       type="button"
-                      title={`${row.employeeLabel ?? row.rawName ?? ""} — ${field}`}
+                      title={`${row.employeeLabel ?? row.rawName ?? ""} — ${fieldLabel[field]}`}
                       onClick={() => focusCell(id, field)}
                       className={cn(
                         "absolute rounded-sm border transition-colors",
@@ -635,7 +662,7 @@ export function ReviewWorkspace(props: Props) {
         )}
 
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full border-collapse text-sm">
+          <table className="table-cards w-full border-collapse text-sm">
             <thead className="sticky top-0 z-10">
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
@@ -644,7 +671,7 @@ export function ReviewWorkspace(props: Props) {
                       key={h.id}
                       className="border-b border-slate-200 bg-slate-50 px-2 py-2 text-start text-xs font-semibold text-slate-500"
                     >
-                      {flexRender(h.column.columnDef.header, h.getContext())}
+                      {render(h.column.columnDef.header, h.getContext())}
                     </th>
                   ))}
                 </tr>
@@ -654,7 +681,7 @@ export function ReviewWorkspace(props: Props) {
               {table.getRowModel().rows.length === 0 && (
                 <tr>
                   <td colSpan={columns.length} className="px-3 py-10 text-center text-slate-400">
-                    Aucune ligne extraite.
+                    {t("noLines")}
                   </td>
                 </tr>
               )}
@@ -669,11 +696,18 @@ export function ReviewWorkspace(props: Props) {
                         active?.id === row.id && "bg-brand-50/50",
                       )}
                     >
-                      {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id} className="px-1.5 py-1 align-top">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </td>
-                      ))}
+                      {row.getVisibleCells().map((cell) => {
+                        const { header, cell: content } = cell.column.columnDef;
+                        return (
+                          <td
+                            key={cell.id}
+                            data-label={typeof header === "string" ? header : undefined}
+                            className="px-1.5 py-1 align-top"
+                          >
+                            {render(content, cell.getContext())}
+                          </td>
+                        );
+                      })}
                     </tr>
                     {problem && (
                       <tr className="border-b border-slate-100">
@@ -685,7 +719,7 @@ export function ReviewWorkspace(props: Props) {
                               target="_blank"
                               className="ms-2 font-medium underline"
                             >
-                              Comparer
+                              {t("compare")}
                             </Link>
                           )}
                         </td>
@@ -698,10 +732,7 @@ export function ReviewWorkspace(props: Props) {
           </table>
         </div>
       </div>
-      <p className="text-xs text-slate-400">
-        F8 : champ douteux suivant · Maj+F8 : précédent · Entrée : ligne suivante. Chaque correction est
-        enregistrée dans le journal d&apos;audit.
-      </p>
+      <p className="text-xs text-slate-400">{t("keys")}</p>
     </div>
   );
 }

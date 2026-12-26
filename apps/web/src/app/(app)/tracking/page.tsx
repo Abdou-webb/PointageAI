@@ -1,5 +1,6 @@
 import { Upload } from "lucide-react";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { prisma } from "@pointage/db";
 import { addDays, LATE_STATES } from "@pointage/shared";
 import { CoverageBadge, WeekRange } from "@/components/sheet-card";
@@ -10,7 +11,7 @@ import { Select } from "@/components/ui/form";
 import { EmptyRow, Table, Td, Th } from "@/components/ui/table";
 import { siteCoverage, type SiteCoverage, type WeekCell } from "@/lib/coverage";
 import { currentUser } from "@/lib/session";
-import { cn, frDateTime } from "@/lib/utils";
+import { cn, frDate, frDateTime } from "@/lib/utils";
 
 export const metadata = { title: "Suivi des fiches" };
 
@@ -19,6 +20,8 @@ export default async function CoveragePage({
 }: {
   searchParams: Promise<{ period?: string; site?: string; week?: string }>;
 }) {
+  const t = await getTranslations("tracking");
+  const tc = await getTranslations("common");
   await currentUser();
   const sp = await searchParams;
   const periods = await prisma.payPeriod.findMany({ orderBy: { startDate: "desc" }, take: 12 });
@@ -28,7 +31,7 @@ export default async function CoveragePage({
     periods.find((p) => p.id === sp.period) ??
     periods.findLast((p) => p.status === "OPEN" && p.startDate <= now) ??
     periods[0];
-  if (!period) return <PageHeader title="Suivi des fiches" description="Aucune période de paie ouverte." />;
+  if (!period) return <PageHeader title={t("title")} description={t("noPeriod")} />;
 
   const sites = await siteCoverage(period);
   const late = sites.reduce((n, s) => n + s.weeks.filter((w) => LATE_STATES.includes(w.state)).length, 0);
@@ -37,16 +40,9 @@ export default async function CoveragePage({
 
   return (
     <>
-      <PageHeader
-        title="Suivi des fiches"
-        description={
-          late
-            ? `${late} semaine(s) terminée(s) sans toutes les lignes attendues.`
-            : "Rien ne manque pour les semaines terminées."
-        }
-      >
+      <PageHeader title={t("title")} description={late ? t("late", { n: late }) : t("nothingLate")}>
         <form className="flex gap-2">
-          <Select name="period" aria-label="Période" defaultValue={period.id} className="w-44">
+          <Select name="period" aria-label={tc("period")} defaultValue={period.id} className="w-44">
             {periods.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.label}
@@ -54,7 +50,7 @@ export default async function CoveragePage({
             ))}
           </Select>
           <Button type="submit" variant="outline">
-            Afficher
+            {tc("show")}
           </Button>
         </form>
       </PageHeader>
@@ -63,19 +59,23 @@ export default async function CoveragePage({
         <Table>
           <thead>
             <tr>
-              <Th className="sticky start-0 z-10 bg-slate-50">Site</Th>
+              <Th className="bg-slate-50 md:sticky md:start-0 md:z-10">{tc("site")}</Th>
               {sites[0]?.weeks.map((w) => (
-                <Th key={w.week} className="whitespace-nowrap normal-case">
+                <Th
+                  key={w.week}
+                  label={t("aria", { week: frDate(w.week, { year: undefined }) })}
+                  className="whitespace-nowrap normal-case"
+                >
                   <WeekRange week={w.week} />
                 </Th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {sites.length === 0 && <EmptyRow cols={1}>Aucun site.</EmptyRow>}
+            {sites.length === 0 && <EmptyRow cols={1}>{t("noSite")}</EmptyRow>}
             {sites.map((s) => (
               <tr key={s.id}>
-                <Td className="sticky start-0 z-10 max-w-40 bg-white font-medium">{s.name}</Td>
+                <Td className="bg-white font-medium md:sticky md:start-0 md:z-10 md:max-w-40">{s.name}</Td>
                 {s.weeks.map((w) => (
                   <Td key={w.week} className="p-1.5">
                     {w.state === "off" ? (
@@ -91,7 +91,7 @@ export default async function CoveragePage({
                       >
                         <CoverageBadge state={w.state} />
                         <span className="px-1 text-xs tabular text-slate-500">
-                          {w.covered}/{w.expected} employés
+                          {t("employees", { n: `${w.covered}/${w.expected}` })}
                         </span>
                       </Link>
                     )}
@@ -105,15 +105,13 @@ export default async function CoveragePage({
 
       {site && cell && <WeekDetail site={site} cell={cell} open={period.status === "OPEN"} />}
 
-      <p className="mt-3 text-xs text-slate-500">
-        Un employé compte dès qu&apos;il a une ligne dans la semaine, absence comprise. Une semaine n&apos;est
-        réclamée qu&apos;une fois terminée. Les employés inactifs ne sont pas attendus.
-      </p>
+      <p className="mt-3 text-xs text-slate-500">{t("help")}</p>
     </>
   );
 }
 
 async function WeekDetail({ site, cell, open }: { site: SiteCoverage; cell: WeekCell; open: boolean }) {
+  const t = await getTranslations("tracking");
   const [docs, missing, pointeurs] = await Promise.all([
     prisma.document.findMany({
       where: {
@@ -157,14 +155,14 @@ async function WeekDetail({ site, cell, open }: { site: SiteCoverage; cell: Week
         </CardTitle>
         {open && cell.covered < cell.expected && (
           <Link href={`/upload?site=${site.id}&week=${cell.week}`} className={buttonVariants({ size: "sm" })}>
-            <Upload /> Déposer cette semaine
+            <Upload /> {t("drop")}
           </Link>
         )}
       </CardHeader>
       <CardContent className="grid gap-6 text-sm md:grid-cols-3">
         <section>
-          <h3 className="mb-2 font-medium text-slate-900">Fiches reçues</h3>
-          {docs.length === 0 && <p className="text-slate-500">Aucune.</p>}
+          <h3 className="mb-2 font-medium text-slate-900">{t("received")}</h3>
+          {docs.length === 0 && <p className="text-slate-500">{t("none")}</p>}
           <ul className="space-y-1.5">
             {docs.map((d) => (
               <li key={d.id}>
@@ -185,8 +183,8 @@ async function WeekDetail({ site, cell, open }: { site: SiteCoverage; cell: Week
           </ul>
         </section>
         <section>
-          <h3 className="mb-2 font-medium text-slate-900">Employés sans ligne ({missing.length})</h3>
-          {missing.length === 0 && <p className="text-slate-500">Tous les employés actifs ont une ligne.</p>}
+          <h3 className="mb-2 font-medium text-slate-900">{t("without", { n: missing.length })}</h3>
+          {missing.length === 0 && <p className="text-slate-500">{t("allPresent")}</p>}
           <ul className="max-h-56 space-y-1 overflow-auto">
             {missing.map((e) => (
               <li key={e.id}>
@@ -198,8 +196,8 @@ async function WeekDetail({ site, cell, open }: { site: SiteCoverage; cell: Week
           </ul>
         </section>
         <section>
-          <h3 className="mb-2 font-medium text-slate-900">Pointeurs du site</h3>
-          {pointeurs.length === 0 && <p className="text-slate-500">Aucun compte pointeur rattaché.</p>}
+          <h3 className="mb-2 font-medium text-slate-900">{t("pointeurs")}</h3>
+          {pointeurs.length === 0 && <p className="text-slate-500">{t("noPointeur")}</p>}
           <ul className="space-y-1">
             {pointeurs.map((u) => (
               <li key={u.email}>
