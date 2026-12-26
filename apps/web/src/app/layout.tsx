@@ -6,9 +6,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "PointageAI", template: "%s · PointageAI" },
   robots: { index: false, follow: false },
+  icons: { apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "PointageAI", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#24456f" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();

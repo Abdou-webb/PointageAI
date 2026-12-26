@@ -147,7 +147,7 @@ export function AssistantChat({ provider }: { provider: string }) {
           e.preventDefault();
           ask(question);
         }}
-        className="sticky bottom-4 flex items-end gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm"
+        className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 flex items-end gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm"
       >
         <textarea
           value={question}

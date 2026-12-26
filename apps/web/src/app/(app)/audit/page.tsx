@@ -19,6 +19,8 @@ const ENTITIES = [
   "setting",
   "holiday",
   "site",
+  "user",
+  "assistant",
 ];
 
 // minutes stockées en base -> lisible dans le journal

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { prisma, type DocumentStatus, type Prisma } from "@pointage/db";
 import { StatusBadge } from "@/components/status-badge";
 import { Card, PageHeader } from "@/components/ui/card";
@@ -7,6 +8,7 @@ import { Input, Select } from "@/components/ui/form";
 import { EmptyRow, Table, Td, Th } from "@/components/ui/table";
 import { currentUser, siteScope } from "@/lib/session";
 import { frDate, frDateTime } from "@/lib/utils";
+import { MySheetsPage } from "./my-sheets-page";
 
 export const metadata = { title: "Documents" };
 
@@ -32,7 +34,10 @@ export default async function DocumentsPage({
   searchParams: Promise<{ status?: string; site?: string; period?: string; q?: string; page?: string }>;
 }) {
   const user = await currentUser();
+  if (user.role === "POINTEUR") return <MySheetsPage user={user} />;
+
   const sp = await searchParams;
+  const t = await getTranslations("status");
   const page = Math.max(1, Number(sp.page) || 1);
   const scope = siteScope(user);
 
@@ -76,7 +81,7 @@ export default async function DocumentsPage({
           <option value="">Tous les statuts</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {t(s)}
             </option>
           ))}
         </Select>

@@ -1,6 +1,14 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalEnv": ["NODE_ENV", "DATABASE_URL", "STORAGE_DIR", "QWEN_API_KEY", "QWEN_BASE_URL", "QWEN_MODEL"],
+  "globalEnv": [
+    "NODE_ENV",
+    "DATABASE_URL",
+    "STORAGE_DIR",
+    "QWEN_API_KEY",
+    "QWEN_BASE_URL",
+    "QWEN_MODEL",
+    "WEBAUTHN_ORIGIN"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

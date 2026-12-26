@@ -31,6 +31,9 @@ export function hours(v: number | string | { toNumber(): number } | null | undef
 
 export const pct = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 100)} %`);
 
+/** date du jour au Maroc, AAAA-MM-JJ */
+export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Casablanca" });
+
 /** lundi de la semaine courante, AAAA-MM-JJ */
 export function currentMonday() {
   const d = new Date();

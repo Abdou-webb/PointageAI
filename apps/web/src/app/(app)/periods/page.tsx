@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@pointage/db";
 import { can } from "@pointage/shared";
 import { StatusBadge } from "@/components/status-badge";
@@ -55,7 +56,11 @@ export default async function PeriodsPage() {
               const c = (s: string) => counts[i]!.find((x) => x.status === s)?._count ?? 0;
               return (
                 <tr key={p.id}>
-                  <Td className="font-medium">{p.label}</Td>
+                  <Td className="font-medium">
+                    <Link className="text-brand-600 hover:underline" href={`/periods/${p.id}`}>
+                      {p.label}
+                    </Link>
+                  </Td>
                   <Td className="tabular text-slate-600">
                     {frDate(p.startDate)} — {frDate(p.endDate)}
                   </Td>

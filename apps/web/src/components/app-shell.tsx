@@ -1,5 +1,6 @@
 import {
   CalendarCheck,
+  CalendarSearch,
   ClipboardList,
   FileStack,
   KeyRound,
@@ -20,12 +21,14 @@ import { can, ROLE_LABELS, type Permission, type Role } from "@pointage/shared";
 import { signOut } from "@/auth";
 import { switchLocale } from "@/app/actions";
 import { Logo } from "./logo";
+import { MobileNav, type NavItem } from "./mobile-nav";
 import { NavLink } from "./nav-link";
 
 const NAV: { href: string; key: string; icon: React.ComponentType; perm?: Permission }[] = [
   { href: "/dashboard", key: "dashboard", icon: LayoutDashboard },
   { href: "/upload", key: "upload", icon: Upload, perm: "document:upload" },
   { href: "/documents", key: "documents", icon: FileStack, perm: "document:read" },
+  { href: "/tracking", key: "coverage", icon: CalendarSearch, perm: "timesheet:read" },
   { href: "/timesheets", key: "timesheets", icon: Table2, perm: "timesheet:read" },
   { href: "/assistant", key: "assistant", icon: Sparkles, perm: "assistant:use" },
   { href: "/periods", key: "periods", icon: CalendarCheck, perm: "timesheet:read" },
@@ -36,6 +39,9 @@ const NAV: { href: string; key: string; icon: React.ComponentType; perm?: Permis
   { href: "/audit", key: "audit", icon: ScrollText, perm: "audit:read" },
 ];
 
+// barre du bas sur téléphone, dans cet ordre ; le reste passe dans le menu
+const MOBILE_MAIN = ["dashboard", "upload", "documents", "timesheets"];
+
 function initials(label: string) {
   const parts = label
     .replace(/@.*/, "")
@@ -45,7 +51,7 @@ function initials(label: string) {
 }
 
 const footerBtn =
-  "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm text-brand-200 transition-colors hover:bg-white/5 hover:text-white [&_svg]:size-4";
+  "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm max-md:min-h-12 text-brand-200 transition-colors hover:bg-white/5 hover:text-white [&_svg]:size-4";
 
 function SessionActions({
   account,
@@ -93,26 +99,41 @@ export async function AppShell({
   const t = await getTranslations("nav");
   const items = NAV.filter((n) => !n.perm || can(user.role, n.perm));
   const display = user.name ?? user.email ?? "";
+  const label = (key: string) =>
+    t((key === "documents" && user.role === "POINTEUR" ? "mySheets" : key) as never);
+  const nav = items.map(({ href, key, icon: Icon }): NavItem & { key: string } => ({
+    key,
+    href,
+    label: label(key),
+    icon: <Icon />,
+  }));
+  const main = nav.filter((n) => MOBILE_MAIN.includes(n.key));
+  const actions = <SessionActions account={t("account")} language={t("language")} logout={t("logout")} />;
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="flex flex-col bg-brand-900 text-brand-100 md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0">
-        <div className="flex items-center justify-between px-5 py-4 md:py-6">
+      <header className="bg-brand-900 px-4 py-3 md:hidden print:hidden">
+        <Link href="/dashboard" aria-label="PointageAI" className="inline-block">
+          <Logo tone="light" />
+        </Link>
+      </header>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-brand-900 text-brand-100 md:flex">
+        <div className="flex items-center justify-between px-5 py-6">
           <Link href="/dashboard" aria-label="PointageAI">
             <Logo tone="light" />
           </Link>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto md:pb-0">
-          {items.map(({ href, key, icon: Icon }) => (
-            <NavLink key={href} href={href}>
-              <Icon />
-              <span>{t(key as never)}</span>
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
+          {nav.map((n) => (
+            <NavLink key={n.href} href={n.href}>
+              {n.icon}
+              <span>{n.label}</span>
             </NavLink>
           ))}
         </nav>
 
-        <div className="hidden border-t border-white/10 p-3 md:block">
+        <div className="border-t border-white/10 p-3">
           <div className="mb-2 flex items-center gap-3 px-2 py-1">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-700 text-xs font-semibold text-white">
               {initials(display)}
@@ -122,17 +143,20 @@ export async function AppShell({
               <p className="truncate text-xs text-brand-300">{ROLE_LABELS[user.role]}</p>
             </div>
           </div>
-          <SessionActions account={t("account")} language={t("language")} logout={t("logout")} />
-        </div>
-
-        {/* mobile : barre compacte, sans le bloc utilisateur */}
-        <div className="flex gap-1 border-t border-white/10 px-3 py-2 md:hidden">
-          <SessionActions account={t("account")} language={t("language")} logout={t("logout")} />
+          {actions}
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
+      <main className="min-w-0 flex-1 px-4 pb-24 pt-6 md:px-10 md:py-8">
         <div className="mx-auto max-w-7xl">{children}</div>
       </main>
+      <MobileNav
+        main={main}
+        more={nav.filter((n) => !main.includes(n))}
+        labels={{ menu: t("menu"), close: t("close"), navigation: t("navigation") }}
+        user={{ name: display, role: ROLE_LABELS[user.role] }}
+      >
+        {actions}
+      </MobileNav>
     </div>
   );
 }

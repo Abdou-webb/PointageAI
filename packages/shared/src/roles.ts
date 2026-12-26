@@ -44,6 +44,7 @@ export const ROUTE_PERMISSIONS: [string, Permission][] = [
   ["/imports", "import:map"],
   ["/timesheets", "timesheet:read"],
   ["/periods", "timesheet:read"],
+  ["/tracking", "timesheet:read"],
   ["/employees", "employee:manage"],
   ["/settings/templates", "template:manage"],
   ["/settings/rules", "rules:manage"],

@@ -134,10 +134,30 @@ model User {
   sessionsValidFrom  DateTime   @default(now()) @map("sessions_valid_from")
   documents          Document[]
   audits             AuditLog[]
+  passkeys           Passkey[]
   exports            Export[]
   createdAt          DateTime   @default(now()) @map("created_at")
 
   @@map("users")
+}
+
+// Clé d'accès (WebAuthn) : Face ID ou empreinte du téléphone. Le visage ne quitte jamais
+// l'appareil ; le serveur ne garde que la clé publique, une ligne par appareil enregistré.
+model Passkey {
+  id         String    @id // identifiant de la clé, base64url
+  userId     String    @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  publicKey  Bytes     @map("public_key")
+  counter    BigInt    @default(0)
+  transports String[]  @default([])
+  deviceType String    @map("device_type")
+  backedUp   Boolean   @default(false) @map("backed_up")
+  name       String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  @@index([userId])
+  @@map("passkeys")
 }
 
 model SheetTemplate {
@@ -175,30 +195,32 @@ model PayPeriod {
 }
 
 model Document {
-  id         String           @id @default(cuid())
-  source     DocumentSource
-  filename   String
-  mimeType   String           @map("mime_type")
-  sizeBytes  Int              @map("size_bytes")
-  storageKey String           @map("storage_key")
-  sha256     String           @unique
-  templateId String?          @map("template_id")
-  template   SheetTemplate?   @relation(fields: [templateId], references: [id])
-  siteId     String           @map("site_id")
-  site       Site             @relation(fields: [siteId], references: [id])
-  periodId   String           @map("period_id")
-  period     PayPeriod        @relation(fields: [periodId], references: [id])
+  id           String           @id @default(cuid())
+  source       DocumentSource
+  filename     String
+  mimeType     String           @map("mime_type")
+  sizeBytes    Int              @map("size_bytes")
+  storageKey   String           @map("storage_key")
+  sha256       String           @unique
+  templateId   String?          @map("template_id")
+  template     SheetTemplate?   @relation(fields: [templateId], references: [id])
+  siteId       String           @map("site_id")
+  site         Site             @relation(fields: [siteId], references: [id])
+  periodId     String           @map("period_id")
+  period       PayPeriod        @relation(fields: [periodId], references: [id])
   // premier jour couvert par la fiche papier (semaine du ...)
-  sheetDate  DateTime?        @map("sheet_date") @db.Date
-  uploadedBy String           @map("uploaded_by")
-  uploader   User             @relation(fields: [uploadedBy], references: [id])
-  status     DocumentStatus   @default(UPLOADED)
-  error      String?
-  jobs       ExtractionJob[]
-  entries    TimesheetEntry[]
-  createdAt  DateTime         @default(now()) @map("created_at")
-  updatedAt  DateTime         @updatedAt @map("updated_at")
-  purgedAt   DateTime?        @map("purged_at")
+  sheetDate    DateTime?        @map("sheet_date") @db.Date
+  uploadedBy   String           @map("uploaded_by")
+  uploader     User             @relation(fields: [uploadedBy], references: [id])
+  status       DocumentStatus   @default(UPLOADED)
+  error        String?
+  // motif donné par la RH quand la fiche entière est refusée, montré au pointeur
+  rejectReason String?          @map("reject_reason")
+  jobs         ExtractionJob[]
+  entries      TimesheetEntry[]
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+  purgedAt     DateTime?        @map("purged_at")
 
   @@index([status])
   @@index([periodId, siteId])

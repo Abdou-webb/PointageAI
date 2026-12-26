@@ -1,5 +1,6 @@
 import { computeEntries, weekKey, type Alert } from "@pointage/rules";
 import type { Tx } from "./client";
+import { closedOn, closedPeriods } from "./periods";
 import { holidaySet, ruleConfigForSite } from "./rules";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -8,6 +9,9 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
  * Recalcule heures normales / HS de la semaine d'un employé.
  * À appeler après toute modification d'horaire : les HS dépendent du cumul hebdo,
  * donc corriger le lundi peut changer le résultat du vendredi.
+ *
+ * Une semaine à cheval sur deux mois peut toucher une période déjà close : ses lignes validées
+ * entrent dans le cumul mais ne sont plus réécrites, et ses lignes en attente sont ignorées.
  */
 export async function recomputeWeek(tx: Tx, employeeId: string, date: Date): Promise<Alert[]> {
   const employee = await tx.employee.findUnique({ where: { id: employeeId }, select: { siteId: true } });
@@ -18,7 +22,8 @@ export async function recomputeWeek(tx: Tx, employeeId: string, date: Date): Pro
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 6);
 
-  const entries = await tx.timesheetEntry.findMany({
+  const closed = await closedPeriods(tx, start, end);
+  const all = await tx.timesheetEntry.findMany({
     where: {
       employeeId,
       workDate: { gte: start, lte: end },
@@ -34,8 +39,11 @@ export async function recomputeWeek(tx: Tx, employeeId: string, date: Date): Pro
       nightShift: true,
       absenceCode: true,
       declaredMinutes: true,
+      status: true,
     },
   });
+  const frozen = new Set(all.filter((e) => closedOn(closed, e.workDate)).map((e) => e.id));
+  const entries = all.filter((e) => !frozen.has(e.id) || e.status === "VALIDATED");
   if (!entries.length) return [];
 
   const result = computeEntries(
@@ -45,17 +53,19 @@ export async function recomputeWeek(tx: Tx, employeeId: string, date: Date): Pro
   );
 
   await Promise.all(
-    result.entries.map((r) =>
-      tx.timesheetEntry.update({
-        where: { id: r.id },
-        data: {
-          normalHours: r.normalHours,
-          overtime25: r.overtime[25],
-          overtime50: r.overtime[50],
-          overtime100: r.overtime[100],
-        },
-      }),
-    ),
+    result.entries
+      .filter((r) => !frozen.has(r.id))
+      .map((r) =>
+        tx.timesheetEntry.update({
+          where: { id: r.id },
+          data: {
+            normalHours: r.normalHours,
+            overtime25: r.overtime[25],
+            overtime50: r.overtime[50],
+            overtime100: r.overtime[100],
+          },
+        }),
+      ),
   );
   return result.alerts;
 }

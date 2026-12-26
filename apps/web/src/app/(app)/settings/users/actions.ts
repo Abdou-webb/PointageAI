@@ -140,6 +140,20 @@ export async function resetAccountPassword(id: string) {
   });
 }
 
+/** Téléphone perdu ou changé : retire ses clés d'accès et coupe les sessions ouvertes. */
+export async function removeAccountPasskeys(id: string) {
+  return runAction("removeAccountPasskeys", async () => {
+    const admin = await requirePermission("user:manage");
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.passkey.deleteMany({ where: { userId: id } });
+      if (!count) throw new BusinessError("Aucun appareil enregistré pour ce compte.");
+      await tx.user.update({ where: { id }, data: { sessionsValidFrom: new Date() } });
+      await logEvent(tx, admin.id, "user", id, "passkeys_removed", count, "retrait par l'administrateur");
+    });
+    revalidatePath(`/settings/users/${id}`);
+  });
+}
+
 export async function unlockAccount(id: string) {
   return runAction("unlockAccount", async () => {
     const admin = await requirePermission("user:manage");

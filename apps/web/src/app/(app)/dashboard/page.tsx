@@ -8,6 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle, PageHeader } from "@/componen
 import { EmptyRow, Table, Td, Th } from "@/components/ui/table";
 import { currentUser, siteScope } from "@/lib/session";
 import { frDate, frDateTime, pct } from "@/lib/utils";
+import { Attention } from "./attention";
+import { PointeurHome } from "./pointeur-home";
 
 export const metadata = { title: "Tableau de bord" };
 
@@ -59,6 +61,8 @@ export default async function DashboardPage({
   const user = await currentUser();
   const t = await getTranslations("dashboard");
   const { denied } = await searchParams;
+  if (user.role === "POINTEUR") return <PointeurHome user={user} denied={!!denied} />;
+
   const scope = siteScope(user);
   const since = new Date(Date.now() - 30 * 86_400_000);
 
@@ -117,6 +121,8 @@ export default async function DashboardPage({
           href="/periods"
         />
       </div>
+
+      <Attention />
 
       <Card className="mt-6">
         <CardHeader>

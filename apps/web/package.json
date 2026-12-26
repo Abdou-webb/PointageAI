@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "dotenv -e ../../.env -- next dev",
+    "preview": "dotenv -e ../../.env -- next build && dotenv -e ../../.env -- next start",
     "build": "next build",
     "start": "next start",
     "lint": "eslint src",
@@ -20,6 +21,8 @@
     "@pointage/shared": "workspace:*",
     "@pointage/storage": "workspace:*",
     "@sentry/nextjs": "^8.47.0",
+    "@simplewebauthn/browser": "13.3.0",
+    "@simplewebauthn/server": "13.3.3",
     "@tanstack/react-query": "^5.62.8",
     "@tanstack/react-table": "^8.20.6",
     "class-variance-authority": "^0.7.1",

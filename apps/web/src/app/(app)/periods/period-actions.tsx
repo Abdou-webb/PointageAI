@@ -1,8 +1,9 @@
 "use client";
 
-import { Download, Lock, Plus, Unlock } from "lucide-react";
+import { ClipboardCheck, Download, Lock, Plus, Unlock } from "lucide-react";
+import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { createNextPeriod, exportPeriod, lockPeriod, reopenPeriod } from "./actions";
 
 export function PeriodActions(props: {
@@ -29,17 +30,12 @@ export function PeriodActions(props: {
   return (
     <div className="flex flex-wrap items-center gap-1">
       {props.status === "OPEN" && props.canLock && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending}
-          onClick={() =>
-            window.confirm("Verrouiller la période ? Plus aucune modification ne sera possible.") &&
-            run(() => lockPeriod(props.periodId))
-          }
+        <Link
+          href={`/periods/${props.periodId}`}
+          className={buttonVariants({ size: "sm", variant: "outline" })}
         >
-          <Lock /> Verrouiller
-        </Button>
+          <ClipboardCheck /> Préparer la clôture
+        </Link>
       )}
       {props.status !== "OPEN" && props.canExport && (
         <>
@@ -75,6 +71,50 @@ export function PeriodActions(props: {
         </Button>
       )}
       {error && <span className="w-full text-xs text-red-600">{error}</span>}
+    </div>
+  );
+}
+
+/** Dernière étape de la clôture ; les semaines incomplètes demandent une confirmation explicite. */
+export function LockPeriod({
+  periodId,
+  blocked,
+  gaps,
+}: {
+  periodId: string;
+  blocked: boolean;
+  gaps: number;
+}) {
+  const [pending, start] = useTransition();
+  const [accepted, setAccepted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="space-y-3">
+      {!blocked && gaps > 0 && (
+        <label className="flex items-start gap-2 text-sm text-slate-800">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={accepted}
+            onChange={(e) => setAccepted(e.target.checked)}
+          />
+          J&apos;ai vérifié les {gaps} semaine(s) incomplète(s) : il n&apos;y a rien d&apos;autre à payer.
+        </label>
+      )}
+      <Button
+        disabled={pending || blocked || (gaps > 0 && !accepted)}
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const res = await lockPeriod(periodId, accepted);
+            if (!res.ok) setError(res.error);
+          })
+        }
+      >
+        <Lock /> Verrouiller la période
+      </Button>
+      {error && <p className="text-sm text-red-600">{error}</p>}
     </div>
   );
 }

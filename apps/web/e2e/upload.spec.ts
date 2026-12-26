@@ -51,6 +51,6 @@ test("import d'un fichier du siège jusqu'à la validation", async ({ page }) =>
 test("le dépôt depuis un téléphone propose la prise de photo", async ({ page }) => {
   await login(page, "pointeur@pointage.local");
   await page.goto("/upload");
-  await expect(page.getByRole("button", { name: "Prendre une photo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Photographier la fiche" })).toBeVisible();
   await expect(page.locator('input[capture="environment"]')).toHaveCount(1);
 });

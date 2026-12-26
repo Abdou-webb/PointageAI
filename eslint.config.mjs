@@ -31,7 +31,7 @@ export default tseslint.config(
       ...nextPlugin.configs["core-web-vitals"].rules,
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
-      // aperçus servis par URL présignée MinIO : next/image n'apporte rien ici
+      // aperçus servis par une route authentifiée : next/image n'apporte rien ici
       "@next/next/no-img-element": "off",
       // App Router uniquement, pas de dossier pages/
       "@next/next/no-html-link-for-pages": "off",

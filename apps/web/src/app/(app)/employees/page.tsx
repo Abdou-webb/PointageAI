@@ -1,6 +1,8 @@
+import { Plus } from "lucide-react";
+import Link from "next/link";
 import { prisma, type Prisma } from "@pointage/db";
 import { Card, PageHeader } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
 import { EmptyRow, Table, Td, Th } from "@/components/ui/table";
 import { currentUser } from "@/lib/session";
@@ -43,6 +45,9 @@ export default async function EmployeesPage({
     <>
       <PageHeader title="Référentiel employés">
         <span className="text-sm text-slate-500">{total} employé(s)</span>
+        <Link href="/employees/new" className={buttonVariants({ size: "sm" })}>
+          <Plus /> Nouvel employé
+        </Link>
       </PageHeader>
 
       <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_auto]">
@@ -83,12 +88,18 @@ export default async function EmployeesPage({
           </thead>
           <tbody>
             {employees.length === 0 && (
-              <EmptyRow cols={8}>Aucun employé. Importez le référentiel au format CSV.</EmptyRow>
+              <EmptyRow cols={8}>
+                Aucun employé. Ajoutez-en un, ou importez le référentiel au format CSV.
+              </EmptyRow>
             )}
             {employees.map((e) => (
               <tr key={e.id} className={e.active ? "" : "opacity-50"}>
                 <Td className="font-mono text-xs">{e.matricule}</Td>
-                <Td>{e.fullName}</Td>
+                <Td>
+                  <Link className="text-brand-600 hover:underline" href={`/employees/${e.id}`}>
+                    {e.fullName}
+                  </Link>
+                </Td>
                 <Td className="text-xs">{e.cin}</Td>
                 <Td className="text-xs">{e.cnss}</Td>
                 <Td>{e.site.name}</Td>

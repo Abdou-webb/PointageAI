@@ -68,7 +68,7 @@ export async function processScan(job: PgBoss.Job<DocumentJob>) {
     );
     await report(documentId, "PROCESSING", "rapprochement des employés");
 
-    // aperçus redressés dans MinIO (l'écran de validation y superpose les bbox)
+    // aperçus redressés sur disque (l'écran de validation y superpose les bbox)
     const previews = new Map<number, string>();
     for (const p of ocr.pages) {
       if (!p.image_jpeg_b64) continue;
@@ -160,8 +160,24 @@ export async function processScan(job: PgBoss.Job<DocumentJob>) {
 
     await prisma.$transaction(
       async (tx) => {
-        await tx.timesheetEntry.deleteMany({ where: { documentId, status: "TO_REVIEW" } }); // retraitement
-        await tx.timesheetEntry.createMany({ data: rows });
+        // retraitement : les lignes validées restent ; sans aucune validée, on repart de zéro
+        const validated = await tx.timesheetEntry.count({ where: { documentId, status: "VALIDATED" } });
+        await tx.timesheetEntry.deleteMany({
+          where: { documentId, ...(validated ? { status: "TO_REVIEW" } : {}) },
+        });
+        const kept = await tx.timesheetEntry.findMany({
+          where: { documentId },
+          select: { rowIndex: true, employeeId: true, workDate: true },
+        });
+        const fresh = rows.filter(
+          (r) =>
+            !kept.some(
+              (k) =>
+                +k.workDate === +(r.workDate as Date) &&
+                (k.rowIndex === r.rowIndex || (!!k.employeeId && k.employeeId === r.employeeId)),
+            ),
+        );
+        await tx.timesheetEntry.createMany({ data: fresh });
         await recomputeFor(
           tx,
           rows.map((r) => ({ employeeId: r.employeeId ?? null, workDate: r.workDate as Date })),

@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { logEvent, prisma } from "@pointage/db";
+import { logEvent, prisma, recomputeFor, ruleConfigForSite, writeAudit } from "@pointage/db";
 import { normHeader, normMatricule, parseCsv } from "@pointage/excel";
-import { employeeCsvRowSchema } from "@pointage/shared";
+import { employeeCsvRowSchema, employeeInputSchema, type EmployeeInput } from "@pointage/shared";
 import { BusinessError, runAction } from "@/lib/action";
 import { requirePermission } from "@/lib/session";
 
@@ -105,6 +105,69 @@ export async function importEmployees(formData: FormData) {
     );
     revalidatePath("/employees");
     return report;
+  });
+}
+
+/** Création (id null) ou modification depuis la fiche employé. */
+export async function saveEmployee(id: string | null, input: EmployeeInput) {
+  return runAction("saveEmployee", async () => {
+    const user = await requirePermission("employee:manage");
+    const v = employeeInputSchema.parse(input);
+    const matricule = normMatricule(v.matricule);
+    if (!matricule) throw new BusinessError("Matricule invalide.");
+
+    const saved = await prisma.$transaction(
+      async (tx) => {
+        const before = id ? await tx.employee.findUnique({ where: { id } }) : null;
+        if (id && !before) throw new BusinessError("Employé introuvable");
+        const same = await tx.employee.findUnique({
+          where: { matricule },
+          select: { id: true, fullName: true },
+        });
+        if (same && same.id !== id) throw new BusinessError(`Matricule déjà attribué à ${same.fullName}.`);
+        if (!(await tx.site.findUnique({ where: { id: v.siteId }, select: { id: true } })))
+          throw new BusinessError("Site inconnu");
+
+        const { hourlyDivisor } = await ruleConfigForSite(tx, v.siteId);
+        const data = {
+          ...v,
+          matricule,
+          fullName: v.fullName.toUpperCase(),
+          hourlyRate:
+            v.monthlySalary == null ? null : Math.round((v.monthlySalary / hourlyDivisor) * 100) / 100,
+        };
+        const emp = before
+          ? await tx.employee.update({ where: { id: before.id }, data })
+          : await tx.employee.create({ data });
+        if (before)
+          await writeAudit(tx, {
+            userId: user.id,
+            entity: "employee",
+            entityId: emp.id,
+            before: { ...before },
+            after: data,
+          });
+        else await logEvent(tx, user.id, "employee", emp.id, "create", `${matricule} ${data.fullName}`);
+
+        // les règles de calcul dépendent du site ; les mois clos restent figés
+        if (before && before.siteId !== emp.siteId) {
+          const open = await tx.payPeriod.findMany({ where: { status: "OPEN" } });
+          const rows = await tx.timesheetEntry.findMany({
+            where: {
+              employeeId: emp.id,
+              status: { not: "REJECTED" },
+              OR: open.map((p) => ({ workDate: { gte: p.startDate, lte: p.endDate } })),
+            },
+            select: { employeeId: true, workDate: true },
+          });
+          await recomputeFor(tx, rows);
+        }
+        return emp;
+      },
+      { timeout: 30_000 },
+    );
+    revalidatePath("/employees");
+    return saved.id;
   });
 }
 
