@@ -12,9 +12,10 @@ export const metadata = { title: "Compte" };
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const me = await currentUser();
   const { id } = await params;
-  const [user, sites] = await Promise.all([
+  const [user, sites, passkeys] = await Promise.all([
     prisma.user.findUnique({ where: { id } }),
     prisma.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.passkey.count({ where: { userId: id } }),
   ]);
   if (!user) notFound();
   const locked = !!user.lockedUntil && user.lockedUntil > new Date();
@@ -39,7 +40,9 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             active: user.active,
           }}
         />
-        {user.id !== me.id && <AccountTools id={user.id} email={user.email} locked={locked} />}
+        {user.id !== me.id && (
+          <AccountTools id={user.id} email={user.email} locked={locked} passkeys={passkeys} />
+        )}
       </div>
     </>
   );

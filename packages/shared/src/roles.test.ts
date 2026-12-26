@@ -19,6 +19,11 @@ describe("profils", () => {
     expect(can("RH", "period:reopen")).toBe(false);
   });
 
+  it("le suivi des fiches, avec ses noms d'employés, est fermé au pointeur", () => {
+    expect(permissionForPath("/tracking")).toBe("timesheet:read");
+    expect(can("POINTEUR", "timesheet:read")).toBe(false);
+  });
+
   it("seul l'administrateur gère les comptes", () => {
     expect(permissionForPath("/settings/users/abc")).toBe("user:manage");
     expect(can("ADMIN", "user:manage")).toBe(true);

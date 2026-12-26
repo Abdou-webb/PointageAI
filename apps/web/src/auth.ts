@@ -6,6 +6,7 @@ import { logEvent, prisma } from "@pointage/db";
 import { LOCK_MINUTES, MAX_FAILED_LOGINS } from "@pointage/shared";
 import { authConfig } from "./auth.config";
 import { logger } from "./lib/logger";
+import { verifyAssertion } from "./lib/passkeys";
 
 const credentialsSchema = z.object({
   email: z.string().email().max(200),
@@ -19,6 +20,48 @@ const DUMMY_HASH =
 /** Compte bloqué : le code remonte jusqu'au formulaire pour afficher le bon message. */
 export class AccountLocked extends CredentialsSignin {
   code = "locked";
+}
+
+/** Mot de passe correct, il reste à présenter la clé d'accès du téléphone. */
+export class PasskeyRequired extends CredentialsSignin {
+  code = "passkey_required";
+}
+
+/** Connexion sans mot de passe réservée aux pointeurs. */
+export class PasskeyNotEnough extends CredentialsSignin {
+  code = "passkey_role";
+}
+
+// RH et Admin : la clé d'accès s'ajoute au mot de passe dès qu'ils en ont enregistré une
+const SECOND_FACTOR_ROLES = ["ADMIN", "RH"];
+
+type DbUser = NonNullable<Awaited<ReturnType<typeof prisma.user.findUnique>>>;
+
+async function openSession(user: DbUser, method: "password" | "passkey" | "password+passkey") {
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date(), failedLogins: 0, lockedUntil: null },
+    });
+    await logEvent(tx, user.id, "user", user.id, "login", method);
+  });
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    siteIds: user.siteIds,
+    mustChangePassword: user.mustChangePassword,
+  };
+}
+
+/** Pointeur : Face ID ou empreinte, sans e-mail ni mot de passe. */
+async function passkeyOnly(assertion: string) {
+  const user = await verifyAssertion(assertion);
+  if (!user || !user.active) throw new CredentialsSignin();
+  if (user.lockedUntil && user.lockedUntil > new Date()) throw new AccountLocked();
+  if (SECOND_FACTOR_ROLES.includes(user.role)) throw new PasskeyNotEnough();
+  return openSession(user, "passkey");
 }
 
 async function registerFailure(userId: string, email: string) {
@@ -50,8 +93,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
-      credentials: { email: {}, password: {} },
+      credentials: { email: {}, password: {}, assertion: {} },
       async authorize(raw) {
+        const assertion = typeof raw.assertion === "string" && raw.assertion ? raw.assertion : null;
+        if (assertion && !raw.email) return passkeyOnly(assertion);
+
         const parsed = credentialsSchema.safeParse(raw);
         if (!parsed.success) throw new CredentialsSignin();
         const email = parsed.data.email.toLowerCase();
@@ -70,18 +116,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           throw new CredentialsSignin();
         }
 
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { lastLoginAt: new Date(), failedLogins: 0, lockedUntil: null },
-        });
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          siteIds: user.siteIds,
-          mustChangePassword: user.mustChangePassword,
-        };
+        if (
+          SECOND_FACTOR_ROLES.includes(user.role) &&
+          (await prisma.passkey.count({ where: { userId: user.id } }))
+        ) {
+          if (!assertion) throw new PasskeyRequired();
+          if (!(await verifyAssertion(assertion, user.id))) {
+            logger.warn({ email }, "second facteur refusé");
+            if (await registerFailure(user.id, email)) throw new AccountLocked();
+            throw new CredentialsSignin();
+          }
+        }
+        return openSession(user, assertion ? "password+passkey" : "password");
       },
     }),
   ],

@@ -25,8 +25,7 @@ playwright-report/
 test-results/
 backups/
 
-# identifiants du stockage S3 de prod
-infra/seaweedfs/s3.prod.json
+# secrets de production
 infra/.env.prod
 
 # fichiers déposés en local

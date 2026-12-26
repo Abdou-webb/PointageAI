@@ -19,7 +19,7 @@ AUTH_TRUST_HOST=true
 OCR_SERVICE_URL=http://localhost:8000
 ```
 
-Variables facultatives : `OCR_REVIEW_THRESHOLD` (0.85), `SCAN_RETENTION_DAYS` (730), `LOG_LEVEL` (info), `SENTRY_DSN` (vide = désactivé), `QWEN_API_KEY`, `QWEN_BASE_URL` et `QWEN_MODEL` pour l'assistant IA (voir [Assistant IA](#assistant-ia)).
+Variables facultatives : `OCR_REVIEW_THRESHOLD` (0.85), `SCAN_RETENTION_DAYS` (730), `LOG_LEVEL` (info), `SENTRY_DSN` (vide = désactivé), `QWEN_API_KEY`, `QWEN_BASE_URL` et `QWEN_MODEL` pour l'assistant IA (voir [Assistant IA](#assistant-ia)), `WEBAUTHN_ORIGIN` pour fixer le domaine des clés d'accès en production.
 
 Sous Windows, lancer les commandes depuis PowerShell (ou le terminal de VS Code), pas depuis Git Bash : Git Bash écrit le lecteur `D:` alors que pnpm a enregistré `d:`, Next est alors chargé en double et la page plante (« Application error »).
 
@@ -57,16 +57,24 @@ Comptes de démo, tous avec le mot de passe `pointage-dev` :
 - **Sessions** : vérifiées en base à chaque requête. Une désactivation, un changement de profil, de sites ou de mot de passe coupe tout de suite les sessions ouvertes de la personne.
 - L'administrateur ne peut pas retirer son propre accès, et il reste toujours au moins un administrateur actif.
 
-`pnpm dev` recompile à la volée et consomme plus de mémoire. Version compilée, plus légère, en deux terminaux :
+### Sur téléphone : Face ID et empreinte
 
-```bash
-cd apps/web
-npx dotenv -e ../../.env -- npx next build
-npx dotenv -e ../../.env -- npx next start -p 3000
+L'application s'installe sur l'écran d'accueil (Android : menu de Chrome > « Installer l'application » ; iPhone : Safari > Partager > « Sur l'écran d'accueil ») et s'ouvre alors en plein écran comme une application.
 
-cd workers                      # second terminal
-npx dotenv -e ../.env -- npx tsx src/index.ts
-```
+La connexion par Face ID ou empreinte repose sur les clés d'accès du téléphone (WebAuthn / passkeys). La reconnaissance du visage ou du doigt se fait dans le téléphone : le serveur ne reçoit ni image ni donnée biométrique, seulement une signature vérifiée avec une clé publique enregistrée dans la table `passkeys`.
+
+- **Pointeur** : enregistre son téléphone dans « Mon compte », puis se connecte avec le bouton « Se connecter avec Face ID ou empreinte », sans e-mail ni mot de passe. Le mot de passe reste utilisable en secours.
+- **RH et Admin** : la clé d'accès s'ajoute au mot de passe. Dès qu'un appareil est enregistré, il est demandé après le mot de passe à chaque connexion. Le bouton Face ID seul est refusé pour ces profils. Enregistrer deux appareils évite d'être bloqué si l'un est perdu.
+- **Téléphone perdu** : l'administrateur ouvre le compte (Comptes > Modifier) et clique sur « Retirer Face ID / empreinte ». Les sessions ouvertes de la personne sont coupées.
+- Chaque connexion est inscrite au journal d'audit avec sa méthode (mot de passe, clé d'accès ou les deux), ainsi que les ajouts et retraits d'appareils. 5 appareils au maximum par compte.
+
+Les clés d'accès n'existent que dans un contexte sécurisé : `http://localhost` sur le poste de développement, ou HTTPS avec un nom de domaine. Elles ne fonctionnent pas depuis un téléphone sur `http://192.168.x.x:3000`. Pour essayer sur un téléphone en local, passer par un tunnel HTTPS (par exemple `cloudflared tunnel --url http://localhost:3000`) et ouvrir l'adresse fournie.
+
+Pour un essai sur téléphone, lancer l'application compilée plutôt que `pnpm dev` : `pnpm preview` (depuis PowerShell, conteneurs démarrés). La commande compile le web, puis lance le web et les workers. En mode dev, chaque page envoie environ 8 Mo de JavaScript non optimisé et se compile au premier affichage, ce qui rend l'application lente à travers le tunnel. Compilée, la première page fait environ 200 Ko. Dans `.env`, mettre `AUTH_URL` en commentaire le temps de l'essai : sinon les redirections de connexion renvoient le téléphone vers `localhost`.
+
+En production, `WEBAUTHN_ORIGIN` vaut `https://${PUBLIC_HOST}` (voir `infra/docker-compose.prod.yml`). Les clés sont liées à ce domaine : en changer oblige chacun à réenregistrer ses appareils.
+
+`pnpm dev` recompile à la volée et consomme plus de mémoire. `pnpm preview` est plus léger aussi pour l'usage courant sur le poste.
 
 Tout en conteneurs (CI, machine plus confortable) : `docker compose --profile full up -d --build`. Construire l'image web demande environ 3 Go de mémoire libre dans la VM Docker : à éviter sur un poste chargé.
 
@@ -90,8 +98,50 @@ Tout en conteneurs (CI, machine plus confortable) : `docker compose --profile fu
 2. Un job part dans la file pg-boss, stockée dans PostgreSQL. L'écran de dépôt suit l'avancement en SSE.
 3. **Scan** : le worker envoie le fichier et le gabarit au service OCR, stocke le JSON brut (jamais réécrit) et l'aperçu redressé, rapproche les employés (matricule puis trigram sur le nom) et crée les lignes « à valider ».
    **Excel** : format reconnu par l'empreinte des en-têtes, sinon écran d'association des colonnes. Aperçu valides / rejetées, puis écriture en une transaction.
-4. La RH corrige et valide côte à côte (image + grille). Chaque modification est tracée, la semaine de l'employé est recalculée.
-5. La RH verrouille la période et exporte vers la paie (XLSX ou CSV).
+4. La RH corrige et valide côte à côte (image + grille). Chaque modification est tracée, la semaine de l'employé est recalculée. Une fiche illisible se refuse avec un motif (« Refuser la fiche »), que le pointeur voit aussitôt.
+5. La RH suit l'écran de clôture, verrouille la période et exporte vers la paie (XLSX ou CSV).
+
+### Contrôles à la validation
+
+- **Heures comptées deux fois** : une ligne dont les horaires en chevauchent une autre déjà validée pour le même employé est refusée, même à quelques minutes près et même après minuit. Le lien « Comparer » ouvre l'autre fiche. Deux équipes distinctes dans la journée sont acceptées.
+- **Semaine à cheval sur deux mois** : c'est la date de chaque jour qui décide, pas la période choisie au dépôt. Un jour qui tombe dans une période clôturée ne peut pas être validé ; le tableau de bord le signale à la RH, qui rejette la ligne ou fait rouvrir la période. Les heures d'une période clôturée ne sont jamais recalculées.
+- **Plafonds légaux** : 10 h par jour, 60 h par semaine et contingent annuel d'heures supplémentaires. Un dépassement est affiché à la validation et sur le tableau de bord, sans bloquer.
+
+### Suivi des fiches
+
+Le menu **Suivi des fiches** montre, site par site et semaine par semaine, ce qui est arrivé. On compte les employés, pas les fichiers : un site peut envoyer deux fiches, ou un seul classeur pour le mois.
+
+| État          | Signification                                          |
+| ------------- | ------------------------------------------------------ |
+| Manquante     | Semaine terminée, aucune ligne                         |
+| Incomplète    | Des employés actifs n'ont aucune ligne, même d'absence |
+| À reprendre   | Fiche refusée ou illisible, pas encore remplacée       |
+| En traitement | Fiche en lecture, ou classeur à confirmer              |
+| À valider     | Fiche reçue, la RH doit la valider                     |
+| Validée       | Chaque employé actif a une ligne validée               |
+| En cours      | Semaine pas encore terminée                            |
+
+Un clic sur une case donne les fiches reçues, les employés sans ligne et les pointeurs du site. Le tableau de bord de la RH reprend les semaines en retard, et le pointeur voit les siennes sur son accueil. Une semaine sans jour ouvré n'est pas réclamée (du lundi au samedi, au vendredi pour un siège, hors jours fériés). Un site sans employé actif n'attend rien. L'application ne connaît pas les dates d'embauche : un nouvel employé apparaît sans ligne pour les semaines d'avant son arrivée.
+
+**Ligne oubliée** : dans l'écran de validation, « Ajouter une ligne » saisit les jours d'un employé que la lecture n'a pas vu. Le bouton sert aussi à saisir à la main une fiche dont la lecture a échoué.
+
+### Clôture d'un mois
+
+**Périodes de paie > Préparer la clôture** déroule cinq étapes :
+
+1. lignes et fiches en attente, qui bloquent le verrouillage ;
+2. semaines incomplètes, à vérifier puis à confirmer : la confirmation est inscrite au journal d'audit avec la liste des semaines ;
+3. employés sans heures, plafonds dépassés et écarts de plus d'une journée et de 20 % avec le mois précédent ;
+4. verrouillage ;
+5. export.
+
+### Employés
+
+**Employés** permet de créer et de modifier une fiche, en plus de l'import CSV. Chaque fiche montre le calendrier du mois, les cumuls de l'année et le contingent d'heures supplémentaires. Au départ d'une personne, décocher « Actif » : elle n'est plus attendue sur les fiches et son historique est conservé. Un changement de site recalcule les heures des mois ouverts, jamais celles des mois clos.
+
+### Côté pointeur
+
+Le pointeur a trois écrans, pensés pour le téléphone : **Tableau de bord** (fiches à reprendre, semaines pas encore envoyées, derniers envois), **Déposer** (site, semaine et modèle préremplis, aperçu avant envoi, photo gardée en cas de coupure réseau) et **Mes fiches** (en lecture, à valider, validée, à reprendre avec le motif, remplacée). Ces écrans ne contiennent aucun nom ni matricule ; seule la fiche papier à imprimer, limitée à ses sites, en porte.
 
 ## Lecture d'une fiche scannée
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, KeyRound, LockOpen } from "lucide-react";
+import { Copy, Fingerprint, KeyRound, LockOpen } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -9,7 +9,13 @@ import { ROLE_LABELS, ROLES, type Role } from "@pointage/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/form";
-import { createAccount, resetAccountPassword, unlockAccount, updateAccount } from "./actions";
+import {
+  createAccount,
+  removeAccountPasskeys,
+  resetAccountPassword,
+  unlockAccount,
+  updateAccount,
+} from "./actions";
 
 const ROLE_HELP: Record<Role, string> = {
   ADMIN: "Tous les écrans, les comptes, les règles de calcul et les modèles de fiches.",
@@ -178,7 +184,17 @@ export function UserForm({
   );
 }
 
-export function AccountTools({ id, email, locked }: { id: string; email: string; locked: boolean }) {
+export function AccountTools({
+  id,
+  email,
+  locked,
+  passkeys,
+}: {
+  id: string;
+  email: string;
+  locked: boolean;
+  passkeys: number;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -202,6 +218,15 @@ export function AccountTools({ id, email, locked }: { id: string; email: string;
       router.refresh();
     });
 
+  const dropPasskeys = () =>
+    start(async () => {
+      if (!window.confirm(`Retirer les ${passkeys} appareil(s) Face ID / empreinte de ${email} ?`)) return;
+      setError(null);
+      const res = await removeAccountPasskeys(id);
+      if (!res.ok) return setError(res.error);
+      router.refresh();
+    });
+
   return (
     <Card className="max-w-2xl">
       <CardHeader>
@@ -217,10 +242,15 @@ export function AccountTools({ id, email, locked }: { id: string; email: string;
               <LockOpen /> Débloquer
             </Button>
           )}
+          {passkeys > 0 && (
+            <Button type="button" variant="outline" onClick={dropPasskeys} disabled={pending}>
+              <Fingerprint /> Retirer Face ID / empreinte ({passkeys})
+            </Button>
+          )}
         </div>
         <p className="text-xs text-slate-500">
           La réinitialisation coupe les sessions ouvertes de la personne et lui impose un nouveau mot de
-          passe.
+          passe. En cas de téléphone perdu, retirez ses appareils : ses sessions sont aussi coupées.
         </p>
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {password && <TemporaryPassword email={email} password={password} />}

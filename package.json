@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "turbo run dev --parallel",
+    "preview": "pnpm --parallel --filter @pointage/web --filter @pointage/workers run preview",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

@@ -16,6 +16,8 @@ test("scan d'une fiche papier : OCR, rapprochement, validation", async ({ page }
   await page.getByLabel("Premier jour de la fiche").fill("2026-11-23");
 
   await page.locator('input[type="file"][multiple]').setInputFiles(SAMPLE);
+  // la photo attend l'accord de l'utilisateur avant de partir
+  await page.getByRole("button", { name: /^Envoyer/ }).click();
 
   const duplicate = page.getByText("Ce fichier a déjà été déposé.");
   const open = page.getByRole("link", { name: "Ouvrir" }).first();

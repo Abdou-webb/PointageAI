@@ -1,7 +1,7 @@
 import "server-only";
-import type { Prisma } from "@pointage/db";
+import { closedOn, closedPeriodsFor, legalAlerts, prisma, type LegalAlert, type Prisma } from "@pointage/db";
 
-export const entryInclude = {
+const entryInclude = {
   employee: { select: { id: true, matricule: true, fullName: true } },
 } satisfies Prisma.TimesheetEntryInclude;
 
@@ -29,10 +29,24 @@ export interface EntryRow {
   bbox: Record<string, unknown>;
   rowIndex: number | null;
   status: "TO_REVIEW" | "VALIDATED" | "REJECTED";
+  /** libellé de la période close qui contient ce jour, null si le jour est ouvert */
+  closedPeriod: string | null;
+}
+
+export interface EntryProblem {
+  id: string;
+  message: string;
+  /** autre document en cause, pour l'ouvrir et comparer */
+  documentId?: string;
+}
+
+export interface DocumentState {
+  rows: EntryRow[];
+  alerts: LegalAlert[];
 }
 
 /** Sérialisable vers un Client Component (pas de Decimal ni de Date). */
-export function toRow(e: EntryWithEmployee): EntryRow {
+function toRow(e: EntryWithEmployee, closedPeriod: string | null): EntryRow {
   return {
     id: e.id,
     employeeId: e.employeeId,
@@ -55,14 +69,40 @@ export function toRow(e: EntryWithEmployee): EntryRow {
     bbox: (e.bbox ?? {}) as Record<string, unknown>,
     rowIndex: e.rowIndex,
     status: e.status,
+    closedPeriod,
   };
 }
 
-export const entryOrder: Prisma.TimesheetEntryOrderByWithRelationInput[] = [
+const entryOrder: Prisma.TimesheetEntryOrderByWithRelationInput[] = [
   { rowIndex: "asc" },
   { workDate: "asc" },
   { createdAt: "asc" },
 ];
+
+/** Lignes d'un document et alertes légales des employés concernés, pour l'écran de validation. */
+export async function documentState(documentId: string): Promise<DocumentState> {
+  const entries = await prisma.timesheetEntry.findMany({
+    where: { documentId },
+    include: entryInclude,
+    orderBy: entryOrder,
+  });
+  const live = entries.filter((e) => e.status !== "REJECTED" && e.employeeId);
+  const days = live.map((e) => +e.workDate);
+  const [closed, alerts] = await Promise.all([
+    closedPeriodsFor(
+      prisma,
+      entries.map((e) => e.workDate),
+    ),
+    live.length
+      ? legalAlerts(prisma, {
+          from: new Date(Math.min(...days)),
+          to: new Date(Math.max(...days)),
+          employeeIds: [...new Set(live.map((e) => e.employeeId!))],
+        })
+      : [],
+  ]);
+  return { rows: entries.map((e) => toRow(e, closedOn(closed, e.workDate))), alerts };
+}
 
 /** Pourquoi une ligne ne peut pas être validée en l'état (null = OK). */
 export function validationProblem(e: {

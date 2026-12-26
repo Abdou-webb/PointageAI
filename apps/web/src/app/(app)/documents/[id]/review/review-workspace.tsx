@@ -8,15 +8,30 @@ import {
   useReactTable,
   type RowSelectionState,
 } from "@tanstack/react-table";
-import { CheckCheck, PenOff, RefreshCw, Search, XCircle, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  AlertTriangle,
+  Ban,
+  CheckCheck,
+  PenOff,
+  RefreshCw,
+  Search,
+  XCircle,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { formatTime, parseTime, type EntryPatch } from "@pointage/shared";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { EntryPatch } from "@pointage/shared";
 import { ConfidenceBadge, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import type { EntryRow } from "@/lib/entries";
+import { alertText } from "@/lib/alert-text";
+import type { DocumentState, EntryProblem, EntryRow } from "@/lib/entries";
 import { cn, frDate, hours } from "@/lib/utils";
-import { rejectEntries, reprocessDocument, updateEntry, validateEntries } from "./actions";
+import { rejectDocument, rejectEntries, reprocessDocument, updateEntry, validateEntries } from "./actions";
+import { AddLine, type SheetDay } from "./add-line";
+import { TimeInput } from "./time-input";
 
 interface PageInfo {
   page: number;
@@ -30,12 +45,16 @@ interface Props {
   documentId: string;
   source: "SCAN" | "EXCEL";
   pages: PageInfo[];
-  initialRows: EntryRow[];
+  initial: DocumentState;
   employees: { id: string; matricule: string; fullName: string }[];
   absenceCodes: { code: string; label: string }[];
+  /** jours couverts par la fiche, pour la saisie d'une ligne oubliée */
+  days: SheetDay[];
   threshold: number;
   editable: boolean;
   canReprocess: boolean;
+  canRefuse: boolean;
+  canAdd: boolean;
 }
 
 // champs navigables, dans l'ordre de saisie
@@ -68,17 +87,18 @@ const key = (id: string, f: Field) => `${id}:${f}`;
 export function ReviewWorkspace(props: Props) {
   const { documentId, pages, employees, absenceCodes, threshold, editable } = props;
   const t = useTranslations("review");
-  const [rows, setRows] = useState(props.initialRows);
+  const router = useRouter();
+  const [{ rows, alerts }, setState] = useState(props.initial);
   const [active, setActive] = useState<{ id: string; field: Field } | null>(null);
   const [page, setPage] = useState(pages[0]?.page ?? 1);
   const [zoom, setZoom] = useState(1);
   const [selection, setSelection] = useState<RowSelectionState>({});
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [problems, setProblems] = useState<Record<string, EntryProblem>>({});
   const inputs = useRef(new Map<string, HTMLInputElement | HTMLSelectElement>());
   const imageBox = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setRows(props.initialRows), [props.initialRows]);
+  useEffect(() => setState(props.initial), [props.initial]);
 
   const isDoubt = useCallback(
     (row: EntryRow, f: Field) => {
@@ -93,7 +113,7 @@ export function ReviewWorkspace(props: Props) {
     mutationFn: (patch: EntryPatch) => updateEntry(patch),
     onSuccess: (res) => {
       if (res.ok) {
-        setRows(res.data);
+        setState(res.data);
         setMessage(null);
       } else setMessage({ tone: "error", text: res.error });
     },
@@ -103,9 +123,9 @@ export function ReviewWorkspace(props: Props) {
     mutationFn: (ids: string[] | null) => validateEntries(documentId, ids),
     onSuccess: (res) => {
       if (!res.ok) return setMessage({ tone: "error", text: res.error });
-      setRows(res.data.rows);
+      setState({ rows: res.data.rows, alerts: res.data.alerts });
       setSelection({});
-      setProblems(Object.fromEntries(res.data.problems.map((p) => [p.id, p.message])));
+      setProblems(Object.fromEntries(res.data.problems.map((p) => [p.id, p])));
       setMessage({
         tone: res.data.problems.length ? "error" : "ok",
         text: `${res.data.validated} ligne(s) validée(s)${res.data.problems.length ? `, ${res.data.problems.length} à corriger` : ""}.`,
@@ -118,7 +138,7 @@ export function ReviewWorkspace(props: Props) {
       rejectEntries(documentId, ids, reason),
     onSuccess: (res) => {
       if (res.ok) {
-        setRows(res.data);
+        setState(res.data);
         setSelection({});
       } else setMessage({ tone: "error", text: res.error });
     },
@@ -129,6 +149,18 @@ export function ReviewWorkspace(props: Props) {
     onSuccess: (res) =>
       setMessage(res.ok ? { tone: "ok", text: "Retraitement lancé." } : { tone: "error", text: res.error }),
   });
+
+  const refuse = useMutation({
+    mutationFn: (reason: string) => rejectDocument(documentId, reason),
+    onSuccess: (res) => {
+      if (!res.ok) return setMessage({ tone: "error", text: res.error });
+      setMessage({ tone: "ok", text: "Fiche refusée. Le pointeur voit le motif dans « Mes fiches »." });
+      router.refresh();
+    },
+  });
+
+  // une ligne validée d'un mois clos ne se modifie plus
+  const locked = (r: EntryRow) => !editable || (r.status === "VALIDATED" && !!r.closedPeriod);
 
   const send = useCallback(
     (row: EntryRow, patch: EntryPatch) => {
@@ -223,7 +255,7 @@ export function ReviewWorkspace(props: Props) {
             ref={register(r.id, "employee")}
             className={cellClass(r, "employee")}
             value={r.employeeId ?? ""}
-            disabled={!editable}
+            disabled={locked(r)}
             onFocus={() => setActive({ id: r.id, field: "employee" })}
             onKeyDown={(e) => onCellKey(e, index, "employee")}
             onChange={(e) => send(r, { entryId: r.id, field: "employeeId", value: e.target.value || null })}
@@ -245,10 +277,15 @@ export function ReviewWorkspace(props: Props) {
     }),
     col.accessor("workDate", {
       header: "Date",
-      cell: ({ getValue }) => (
-        <span className="whitespace-nowrap tabular">
+      cell: ({ getValue, row: { original: r } }) => (
+        <div className="whitespace-nowrap tabular">
           {frDate(getValue(), { weekday: "short", day: "2-digit", month: "2-digit", year: undefined })}
-        </span>
+          {r.closedPeriod && (
+            <p className="text-[11px] text-amber-700" title="Ce jour appartient à une période verrouillée">
+              {r.closedPeriod}, close
+            </p>
+          )}
+        </div>
       ),
     }),
     ...(["timeIn", "timeOut"] as const).map((f) =>
@@ -259,7 +296,7 @@ export function ReviewWorkspace(props: Props) {
             inputRef={register(r.id, f)}
             className={cn(cellClass(r, f), "w-16")}
             value={r[f]}
-            disabled={!editable}
+            disabled={locked(r)}
             onFocus={() => setActive({ id: r.id, field: f })}
             onKeyDown={(e) => onCellKey(e, index, f)}
             onCommit={(v) => send(r, { entryId: r.id, field: f, value: v })}
@@ -279,7 +316,7 @@ export function ReviewWorkspace(props: Props) {
           className={cn(cellClass(r, "breakMinutes"), "w-16")}
           defaultValue={r.breakMinutes}
           key={`${r.id}-b-${r.breakMinutes}`}
-          disabled={!editable}
+          disabled={locked(r)}
           onFocus={() => setActive({ id: r.id, field: "breakMinutes" })}
           onKeyDown={(e) => onCellKey(e, index, "breakMinutes")}
           onBlur={(e) =>
@@ -298,7 +335,7 @@ export function ReviewWorkspace(props: Props) {
         <input
           type="checkbox"
           checked={r.nightShift}
-          disabled={!editable}
+          disabled={locked(r)}
           onChange={(e) => send(r, { entryId: r.id, field: "nightShift", value: e.target.checked })}
         />
       ),
@@ -310,7 +347,7 @@ export function ReviewWorkspace(props: Props) {
           ref={register(r.id, "absenceCode")}
           className={cn(cellClass(r, "absenceCode"), "w-20")}
           value={r.absenceCode ?? ""}
-          disabled={!editable}
+          disabled={locked(r)}
           onFocus={() => setActive({ id: r.id, field: "absenceCode" })}
           onKeyDown={(e) => onCellKey(e, index, "absenceCode")}
           onChange={(e) => send(r, { entryId: r.id, field: "absenceCode", value: e.target.value || null })}
@@ -352,14 +389,7 @@ export function ReviewWorkspace(props: Props) {
     }),
     col.accessor("status", {
       header: "Statut",
-      cell: ({ row: { original: r } }) => (
-        <div>
-          <StatusBadge status={r.status} />
-          {problems[r.id] && (
-            <p className="mt-0.5 max-w-40 text-[11px] leading-tight text-red-600">{problems[r.id]}</p>
-          )}
-        </div>
-      ),
+      cell: ({ row: { original: r } }) => <StatusBadge status={r.status} />,
     }),
   ];
 
@@ -375,6 +405,7 @@ export function ReviewWorkspace(props: Props) {
   const selectedIds = Object.keys(selection).filter((k) => selection[k]);
   const doubtCount = rows.reduce((n, r) => n + FIELDS.filter((f) => isDoubt(r, f)).length, 0);
   const toReview = rows.filter((r) => r.status === "TO_REVIEW").length;
+  const lateCount = rows.filter((r) => r.status === "TO_REVIEW" && r.closedPeriod).length;
   const current = pages.find((p) => p.page === page);
 
   // zones lues pour la page affichée
@@ -441,14 +472,45 @@ export function ReviewWorkspace(props: Props) {
               </Button>
             </>
           )}
+          {props.canAdd && (
+            <AddLine
+              documentId={documentId}
+              days={props.days}
+              employees={employees}
+              absenceCodes={absenceCodes}
+              rows={rows}
+              onAdded={(state, text) => {
+                setState(state);
+                setMessage({ tone: "ok", text });
+                // la fiche peut repasser « à valider »
+                router.refresh();
+              }}
+            />
+          )}
+          {props.canRefuse && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={refuse.isPending}
+              onClick={() => {
+                const reason = window.prompt(
+                  "Pourquoi refuser toute la fiche ? Le pointeur verra ce motif (ex. : photo floue, à reprendre).",
+                );
+                if (reason) refuse.mutate(reason);
+              }}
+            >
+              <Ban /> Refuser la fiche
+            </Button>
+          )}
           {props.canReprocess && (
             <Button
               size="sm"
               variant="ghost"
               disabled={reprocess.isPending}
               onClick={() =>
-                window.confirm("Relancer la lecture OCR ? Les lignes non validées seront recréées.") &&
-                reprocess.mutate()
+                window.confirm(
+                  "Relancer la lecture OCR ? Les lignes non validées seront recréées, celles ajoutées à la main sont à ressaisir.",
+                ) && reprocess.mutate()
               }
             >
               <RefreshCw /> Relire
@@ -466,6 +528,28 @@ export function ReviewWorkspace(props: Props) {
         >
           {message.text}
         </p>
+      )}
+
+      {lateCount > 0 && (
+        <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          {lateCount} ligne(s) tombent dans une période déjà clôturée et ne seront pas payées en l&apos;état.
+          Faites rouvrir la période, ou rejetez ces lignes si ces jours sont déjà sur une autre fiche.
+        </p>
+      )}
+      {alerts.length > 0 && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="size-4 shrink-0" /> {alerts.length} dépassement(s) des plafonds légaux
+          </p>
+          <ul className="mt-1 max-h-32 list-disc overflow-auto ps-10 text-xs">
+            {alerts.map((a) => (
+              <li key={`${a.employeeId}-${a.kind}-${a.when}`}>
+                {a.matricule} · {a.fullName} : {alertText(a)}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <div className={cn("grid gap-4", current?.hasPreview && "xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]")}>
@@ -574,22 +658,42 @@ export function ReviewWorkspace(props: Props) {
                   </td>
                 </tr>
               )}
-              {table.getRowModel().rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className={cn(
-                    "border-b border-slate-100",
-                    row.original.status === "REJECTED" && "opacity-50",
-                    active?.id === row.id && "bg-brand-50/50",
-                  )}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-1.5 py-1 align-top">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {table.getRowModel().rows.map((row) => {
+                const problem = problems[row.id];
+                return (
+                  <Fragment key={row.id}>
+                    <tr
+                      className={cn(
+                        !problem && "border-b border-slate-100",
+                        row.original.status === "REJECTED" && "opacity-50",
+                        active?.id === row.id && "bg-brand-50/50",
+                      )}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <td key={cell.id} className="px-1.5 py-1 align-top">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      ))}
+                    </tr>
+                    {problem && (
+                      <tr className="border-b border-slate-100">
+                        <td colSpan={columns.length} className="px-3 pb-2 text-xs text-red-700">
+                          {problem.message}
+                          {problem.documentId && (
+                            <Link
+                              href={`/documents/${problem.documentId}/review`}
+                              target="_blank"
+                              className="ms-2 font-medium underline"
+                            >
+                              Comparer
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -599,44 +703,5 @@ export function ReviewWorkspace(props: Props) {
         enregistrée dans le journal d&apos;audit.
       </p>
     </div>
-  );
-}
-
-function TimeInput({
-  value,
-  onCommit,
-  inputRef,
-  ...rest
-}: {
-  value: number | null;
-  onCommit: (v: number | null) => void;
-  inputRef: (el: HTMLInputElement | null) => void;
-} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onBlur">) {
-  const [text, setText] = useState(formatTime(value));
-  const [bad, setBad] = useState(false);
-  useEffect(() => setText(formatTime(value)), [value]);
-
-  return (
-    <input
-      ref={inputRef}
-      inputMode="numeric"
-      placeholder="hh:mm"
-      {...rest}
-      className={cn(rest.className, bad && "border-red-500 bg-red-50")}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        if (text.trim() === "") {
-          setBad(false);
-          return onCommit(null);
-        }
-        const v = parseTime(text);
-        setBad(v == null);
-        if (v != null) {
-          setText(formatTime(v));
-          onCommit(v);
-        }
-      }}
-    />
   );
 }

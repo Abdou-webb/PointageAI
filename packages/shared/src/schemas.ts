@@ -76,6 +76,28 @@ export const entryPatchSchema = z.discriminatedUnion("field", [
 ]);
 export type EntryPatch = z.infer<typeof entryPatchSchema>;
 
+const minuteOfDay = z.number().int().min(0).max(1439).nullable();
+
+/** Jours d'un employé saisis à la main sur une fiche. */
+export const newLineSchema = z.object({
+  employeeId: z.string().min(1, "Choisissez un employé."),
+  days: z
+    .array(
+      z.object({
+        workDate: isoDateSchema,
+        timeIn: minuteOfDay,
+        timeOut: minuteOfDay,
+        breakMinutes: z.number().int().min(0).max(480),
+        nightShift: z.boolean(),
+        absenceCode: z.string().max(8).nullable(),
+      }),
+    )
+    .min(1, "Remplissez au moins un jour.")
+    .max(31)
+    .refine((d) => new Set(d.map((x) => x.workDate)).size === d.length, "Un même jour est saisi deux fois."),
+});
+export type NewLine = z.infer<typeof newLineSchema>;
+
 export const employeeCsvRowSchema = z.object({
   matricule: z.string().trim().min(1).max(32),
   full_name: z.string().trim().min(2).max(120),
@@ -85,6 +107,29 @@ export const employeeCsvRowSchema = z.object({
   contract_type: z.string().trim().optional(),
   monthly_salary: z.coerce.number().nonnegative().optional(),
 });
+
+const optionalId = z
+  .string()
+  .trim()
+  .max(16, "16 caractères au plus pour la CIN et la CNSS.")
+  .transform((v) => v || null);
+
+/** Fiche employé saisie à l'écran. */
+export const employeeInputSchema = z.object({
+  matricule: z.string().trim().min(1, "Matricule obligatoire.").max(32, "Matricule trop long."),
+  fullName: z.string().trim().min(2, "Nom obligatoire.").max(120, "Nom trop long."),
+  cin: optionalId,
+  cnss: optionalId,
+  siteId: z.string().min(1, "Choisissez un site."),
+  contractType: z
+    .string()
+    .trim()
+    .max(60, "Type de contrat trop long.")
+    .transform((v) => v || null),
+  monthlySalary: z.number().nonnegative("Salaire invalide.").max(9_999_999, "Salaire invalide.").nullable(),
+  active: z.boolean(),
+});
+export type EmployeeInput = z.input<typeof employeeInputSchema>;
 
 export const DEFAULT_ABSENCE_CODES = [
   { code: "P", label: "Présent", labelAr: "حاضر", paid: true },

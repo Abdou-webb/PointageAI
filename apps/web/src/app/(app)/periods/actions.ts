@@ -1,29 +1,32 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { logEvent, prisma, writeAudit } from "@pointage/db";
+import { logEvent, prisma, recomputeFor, writeAudit } from "@pointage/db";
 import { buildPayrollCsv, buildPayrollXlsx } from "@pointage/excel";
 import { putObject } from "@pointage/storage";
 import { BusinessError, runAction } from "@/lib/action";
+import { closingBlockers, closingGaps } from "@/lib/closing";
 import { payrollRows } from "@/lib/payroll";
 import { requirePermission } from "@/lib/session";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export async function lockPeriod(periodId: string) {
+/** acceptGaps : la RH confirme qu'il n'y a rien à payer pour les semaines sans fiche. */
+export async function lockPeriod(periodId: string, acceptGaps: boolean) {
   return runAction("lockPeriod", async () => {
     const user = await requirePermission("period:lock");
     const period = await prisma.payPeriod.findUniqueOrThrow({ where: { id: periodId } });
     if (period.status !== "OPEN") throw new BusinessError("Période déjà verrouillée.");
 
-    const pending = await prisma.timesheetEntry.count({
-      where: { status: "TO_REVIEW", workDate: { gte: period.startDate, lte: period.endDate } },
-    });
-    if (pending > 0) throw new BusinessError(`${pending} pointage(s) encore à valider sur cette période.`);
-    const processing = await prisma.document.count({
-      where: { periodId, status: { in: ["UPLOADED", "PROCESSING", "MAPPING_REQUIRED", "PREVIEW"] } },
-    });
-    if (processing > 0) throw new BusinessError(`${processing} document(s) pas encore traités ou confirmés.`);
+    const { lines, unread } = await closingBlockers(period);
+    if (lines > 0) throw new BusinessError(`${lines} pointage(s) encore à valider sur cette période.`);
+    if (unread.length > 0)
+      throw new BusinessError(`${unread.length} document(s) pas encore traités ou confirmés.`);
+    const gaps = await closingGaps(period);
+    if (gaps.length > 0 && !acceptGaps)
+      throw new BusinessError(
+        `${gaps.length} semaine(s) incomplète(s) : confirmez qu'il n'y a rien à payer.`,
+      );
 
     await prisma.$transaction(async (tx) => {
       await tx.payPeriod.update({
@@ -36,9 +39,12 @@ export async function lockPeriod(periodId: string) {
         entityId: periodId,
         before: { status: period.status },
         after: { status: "LOCKED" },
+        reason: gaps.length
+          ? `semaines incomplètes acceptées : ${gaps.map((g) => `${g.siteName} ${g.week} (${g.covered}/${g.expected})`).join(", ")}`
+          : undefined,
       });
     });
-    revalidatePath("/periods");
+    revalidatePath("/periods", "layout");
   });
 }
 
@@ -59,8 +65,14 @@ export async function reopenPeriod(periodId: string, reason: string) {
         after: { status: "OPEN" },
         reason,
       });
+      // jours arrivés après la clôture : leurs heures n'étaient pas calculées
+      const late = await tx.timesheetEntry.findMany({
+        where: { status: "TO_REVIEW", workDate: { gte: period.startDate, lte: period.endDate } },
+        select: { employeeId: true, workDate: true },
+      });
+      await recomputeFor(tx, late);
     });
-    revalidatePath("/periods");
+    revalidatePath("/periods", "layout");
   });
 }
 
@@ -100,7 +112,7 @@ export async function exportPeriod(periodId: string, format: "csv" | "xlsx") {
       await logEvent(tx, user.id, "pay_period", periodId, "export", `${format} ${rows.length} employés`);
       return e;
     });
-    revalidatePath("/periods");
+    revalidatePath("/periods", "layout");
     return exp.id;
   });
 }

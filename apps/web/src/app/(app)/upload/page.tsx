@@ -1,14 +1,20 @@
 import { getTranslations } from "next-intl/server";
 import { prisma } from "@pointage/db";
-import { can } from "@pointage/shared";
+import { can, isoDateSchema } from "@pointage/shared";
 import { PageHeader } from "@/components/ui/card";
 import { currentUser, siteScope } from "@/lib/session";
+import { Capture } from "./capture";
 import { Uploader } from "./uploader";
 
 export const metadata = { title: "Déposer" };
 
-export default async function UploadPage() {
+export default async function UploadPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ site?: string; week?: string }>;
+}) {
   const user = await currentUser();
+  const { site, week } = await searchParams;
   const t = await getTranslations("upload");
   const scope = siteScope(user);
   const excel = can(user.role, "excel:import");
@@ -31,6 +37,22 @@ export default async function UploadPage() {
     }),
   ]);
 
+  const options = {
+    sites,
+    templates,
+    periods: periods.map((p) => ({
+      id: p.id,
+      label: p.label,
+      start: p.startDate.toISOString().slice(0, 10),
+      end: p.endDate.toISOString().slice(0, 10),
+    })),
+  };
+
+  const initial = {
+    initialSite: sites.some((s) => s.id === site) ? site : undefined,
+    initialWeek: isoDateSchema.safeParse(week).success && !isNaN(Date.parse(week!)) ? week : undefined,
+  };
+
   return (
     <>
       <PageHeader title={t("title")}>
@@ -41,21 +63,11 @@ export default async function UploadPage() {
         )}
       </PageHeader>
       {periods.length === 0 ? (
-        <p className="rounded-md bg-amber-50 p-4 text-sm text-amber-800">
-          Aucune période de paie ouverte : le dépôt est impossible pour le moment.
-        </p>
+        <p className="rounded-md bg-amber-50 p-4 text-sm text-amber-800">{t("noPeriod")}</p>
+      ) : excel ? (
+        <Uploader {...options} {...initial} />
       ) : (
-        <Uploader
-          sites={sites}
-          periods={periods.map((p) => ({
-            id: p.id,
-            label: p.label,
-            start: p.startDate.toISOString().slice(0, 10),
-            end: p.endDate.toISOString().slice(0, 10),
-          }))}
-          templates={templates}
-          scanOnly={!excel}
-        />
+        <Capture {...options} {...initial} />
       )}
     </>
   );

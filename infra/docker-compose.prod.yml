@@ -11,6 +11,8 @@ x-app-env: &app-env
   AUTH_SECRET: ${AUTH_SECRET}
   AUTH_URL: https://${PUBLIC_HOST}
   AUTH_TRUST_HOST: "true"
+  # Face ID / empreinte : liées à ce domaine, ne plus le changer une fois des appareils enregistrés
+  WEBAUTHN_ORIGIN: https://${PUBLIC_HOST}
   OCR_SERVICE_URL: http://ocr:8000
   OCR_REVIEW_THRESHOLD: ${OCR_REVIEW_THRESHOLD:-0.85}
   SCAN_RETENTION_DAYS: ${SCAN_RETENTION_DAYS:-730}

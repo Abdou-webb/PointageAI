@@ -17,7 +17,12 @@
     "language": "العربية",
     "users": "Comptes",
     "account": "Mon compte",
-    "assistant": "Assistant IA"
+    "assistant": "Assistant IA",
+    "mySheets": "Mes fiches",
+    "coverage": "Suivi des fiches",
+    "menu": "Menu",
+    "close": "Fermer",
+    "navigation": "Navigation principale"
   },
   "login": {
     "title": "Connexion",
@@ -33,7 +38,13 @@
     "restricted": "Accès réservé au personnel habilité. Les connexions sont tracées.",
     "locked": "Compte bloqué après plusieurs essais infructueux. Réessayez dans 15 minutes ou contactez l'administrateur.",
     "changed": "Mot de passe modifié. Reconnectez-vous avec le nouveau.",
-    "expired": "Votre session a pris fin. Reconnectez-vous."
+    "expired": "Votre session a pris fin. Reconnectez-vous.",
+    "passkey": "Se connecter avec Face ID ou empreinte",
+    "passkeyHint": "Pointeurs : après avoir enregistré votre téléphone dans « Mon compte ».",
+    "or": "ou",
+    "passkeyStep": "Confirmez avec Face ID, l’empreinte ou le code de votre appareil.",
+    "passkeyCancelled": "Vérification annulée ou appareil non reconnu.",
+    "passkeyRole": "Comptes RH et Admin : saisissez d’abord votre mot de passe, la clé d’accès sera demandée ensuite."
   },
   "status": {
     "UPLOADED": "Déposé",
@@ -82,11 +93,25 @@
     "camera": "Prendre une photo",
     "template": "Modèle de fiche",
     "sheetDate": "Premier jour de la fiche",
-    "blurry": "Photo floue : reprenez-la si possible, bien à plat et éclairée.",
+    "blurry": "Photo floue : les heures risquent d'être mal lues. Reprenez-la, bien à plat et éclairée.",
     "duplicate": "Ce fichier a déjà été déposé.",
-    "sent": "Envoyé",
     "officialModel": "Télécharger le modèle Excel officiel",
-    "dropScan": "Glissez vos photos ou scans de fiches ici"
+    "preview": "Vérifiez la photo",
+    "checkPhoto": "Toutes les lignes sont-elles lisibles et la feuille entière visible ?",
+    "blurryShort": "Floue",
+    "discard": "Retirer cette photo",
+    "retake": "Reprendre",
+    "addPhoto": "Ajouter",
+    "sendAnyway": "Envoyer quand même",
+    "send": "{count, plural, one {Envoyer} other {Envoyer les # photos}}",
+    "retry": "Réessayer",
+    "offline": "Pas de connexion. La photo est gardée ici : réessayez dès que le réseau revient.",
+    "badType": "Type de fichier non pris en charge.",
+    "tooBig": "Fichier trop volumineux (25 Mo max).",
+    "refused": "Dépôt refusé",
+    "fieldSent": "Fiche reçue. Vous pouvez fermer cette page.",
+    "fieldFailed": "Fiche illisible : reprenez la photo depuis « Mes fiches ».",
+    "noPeriod": "Aucune période de paie ouverte : le dépôt est impossible pour le moment."
   },
   "review": {
     "title": "Validation",
@@ -104,5 +129,54 @@
     "unmatched": "Employé non reconnu",
     "zoomIn": "Zoom +",
     "zoomOut": "Zoom −"
+  },
+  "capture": {
+    "site": "Chantier",
+    "noSite": "Aucun chantier ne vous est affecté. Contactez l'administrateur.",
+    "week": "Semaine",
+    "thisWeek": "Cette semaine",
+    "lastWeek": "Semaine dernière",
+    "otherWeek": "Une autre semaine",
+    "otherDay": "Un jour de cette semaine",
+    "template": "Modèle de fiche",
+    "closedWeek": "La paie de cette semaine n'est pas ouverte. Choisissez une autre semaine ou contactez la RH.",
+    "shoot": "Photographier la fiche",
+    "gallery": "Choisir une photo ou un PDF",
+    "tips": "Feuille à plat, bien éclairée, sans ombre, cadrée en entier.",
+    "follow": "Suivre mes fiches"
+  },
+  "sheets": {
+    "title": "Mes fiches",
+    "hello": "Bonjour {name}",
+    "take": "Photographier une fiche",
+    "takeHint": "Chantier et semaine sont déjà remplis",
+    "empty": "Vous n'avez pas encore envoyé de fiche.",
+    "toRedo": "À reprendre",
+    "recent": "Derniers envois",
+    "notSent": "Pas encore envoyées",
+    "send": "Photographier",
+    "seeAll": "Tout voir",
+    "week": "Semaine",
+    "noWeek": "Semaine non précisée",
+    "sent": "Envoyée le",
+    "retake": "Reprendre la photo",
+    "unreadable": "La fiche n'a pas pu être lue. Reprenez la photo, feuille à plat et bien éclairée.",
+    "photo": "Photo de la fiche",
+    "openFile": "Ouvrir le fichier envoyé",
+    "readingHint": "Lecture de la fiche en cours…",
+    "state": {
+      "reading": "Lecture en cours",
+      "review": "Chez la RH",
+      "validated": "Validée",
+      "redo": "À reprendre",
+      "replaced": "Remplacée"
+    },
+    "help": {
+      "reading": "La fiche est arrivée.",
+      "review": "La RH vérifie la fiche. Vous n'avez rien à faire.",
+      "validated": "La fiche est validée. Vous n'avez rien à faire.",
+      "redo": "La fiche doit être photographiée à nouveau.",
+      "replaced": "Une autre photo de cette semaine a été envoyée depuis."
+    }
   }
 }

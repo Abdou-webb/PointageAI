@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation";
-import { prisma } from "@pointage/db";
-import { can } from "@pointage/shared";
+import { closedOn, closedPeriods, prisma } from "@pointage/db";
+import { addDays, can } from "@pointage/shared";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { StatusBadge } from "@/components/status-badge";
 import { PageHeader } from "@/components/ui/card";
-import { entryInclude, entryOrder, toRow } from "@/lib/entries";
+import { documentState } from "@/lib/entries";
 import { canSeeSite, currentUser } from "@/lib/session";
-import { frDate } from "@/lib/utils";
+import { frDate, isoDay } from "@/lib/utils";
 import { ReviewWorkspace } from "./review-workspace";
+import { SheetSummary } from "./sheet-summary";
 
 export const metadata = { title: "Validation" };
 
@@ -19,9 +20,11 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
     include: { site: true, period: true, template: { select: { name: true } } },
   });
   if (!doc || !canSeeSite(user, doc.siteId)) notFound();
+  // le pointeur suit sa fiche ; les lignes et la liste des employés ne quittent pas le serveur
+  if (!can(user.role, "entry:review")) return <SheetSummary doc={doc} />;
 
-  const [entries, lastJob, employees, codes] = await Promise.all([
-    prisma.timesheetEntry.findMany({ where: { documentId: id }, include: entryInclude, orderBy: entryOrder }),
+  const [state, lastJob, employees, codes] = await Promise.all([
+    documentState(id),
     prisma.extractionJob.findFirst({
       where: { documentId: id },
       orderBy: { createdAt: "desc" },
@@ -58,7 +61,17 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           })
       : [];
 
-  const editable = can(user.role, "entry:review") && doc.period.status === "OPEN";
+  // une fiche papier couvre sept jours, un classeur la période entière
+  const from = isoDay(doc.sheetDate ?? doc.period.startDate);
+  const to = doc.sheetDate ? addDays(from, 6) : isoDay(doc.period.endDate);
+  const closed = await closedPeriods(prisma, new Date(from), new Date(to));
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1))
+    days.push({ date: d, closed: closedOn(closed, new Date(d)) });
+
+  // le jour fait foi : une fiche à cheval sur deux mois reste modifiable pour le mois ouvert
+  const open = doc.period.status === "OPEN";
+  const editable = open || state.rows.some((r) => !r.closedPeriod);
 
   return (
     <>
@@ -75,10 +88,15 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
             · moteur {lastJob.engine} {lastJob.engineVersion}
           </>
         )}
-        {doc.period.status !== "OPEN" && (
+        {!editable && (
           <span className="ms-2 font-medium text-amber-700">Période verrouillée : lecture seule</span>
         )}
       </p>
+      {doc.status === "REJECTED" && doc.rejectReason && (
+        <p className="mb-4 rounded-md bg-slate-100 p-3 text-sm text-slate-700">
+          Fiche refusée : {doc.rejectReason}
+        </p>
+      )}
       {doc.status === "FAILED" && (
         <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">
           Échec du traitement : {doc.error ?? lastJob?.error}
@@ -92,12 +110,17 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
         documentId={doc.id}
         source={doc.source}
         pages={pages}
-        initialRows={entries.map(toRow)}
+        initial={state}
         employees={employees}
         absenceCodes={codes.map((c) => ({ code: c.code, label: c.label }))}
+        days={days}
         threshold={Number(process.env.OCR_REVIEW_THRESHOLD ?? 0.85)}
         editable={editable}
-        canReprocess={editable && doc.source === "SCAN"}
+        canAdd={["TO_REVIEW", "VALIDATED", "FAILED"].includes(doc.status) && days.some((d) => !d.closed)}
+        canReprocess={open && doc.source === "SCAN"}
+        canRefuse={
+          ["TO_REVIEW", "FAILED"].includes(doc.status) && !state.rows.some((r) => r.status === "VALIDATED")
+        }
       />
     </>
   );
